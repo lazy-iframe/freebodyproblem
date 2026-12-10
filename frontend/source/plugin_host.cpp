@@ -209,7 +209,7 @@ int32_t host_vehicle(GcsVehicle* out)
     return 1;
 }
 
-const GcsHost s_host = {
+const GcsHost s_gcs_host = {
     GCS_PLUGIN_API_VERSION, sizeof(GcsHost),
     &host_log,
     &host_add_button, &host_set_tag, &host_set_label, &host_set_tooltip,
@@ -318,7 +318,7 @@ void load_one(const fs::path& path)
 
     const size_t before = s_slots.size();
     int rc = -1;
-    guarded("plugin " + name, [&] { rc = load(&s_host); });
+    guarded("plugin " + name, [&] { rc = load(&s_gcs_host); });
     if (rc != 0) {
         // What it registered before giving up would point into a plugin that
         // said it is not there.
