@@ -102,6 +102,50 @@ static bool frame_sent(int written, std::size_t size)
     return written > 0 || size == 0;
 }
 
+// One serialised frame back into a message, for the inspector. The frame is the
+// one packed here, so it is whole and well formed; only the header is read and
+// the payload copied, with no CRC to check. False for anything not MAVLink.
+static bool frame_to_message(const std::vector<uint8_t>& f, mavlink_message_t& m)
+{
+    if (f.size() >= MAVLINK_CORE_HEADER_LEN + 1 && f[0] == MAVLINK_STX) {
+        const std::size_t len = f[1];
+        if (f.size() < MAVLINK_NUM_HEADER_BYTES + len) return false;
+        m.magic          = f[0];
+        m.len            = (uint8_t)len;
+        m.incompat_flags = f[2];
+        m.compat_flags   = f[3];
+        m.seq            = f[4];
+        m.sysid          = f[5];
+        m.compid         = f[6];
+        m.msgid          = f[7] | (uint32_t(f[8]) << 8) | (uint32_t(f[9]) << 16);
+        std::memcpy(_MAV_PAYLOAD_NON_CONST(&m), f.data() + MAVLINK_NUM_HEADER_BYTES, len);
+        return true;
+    }
+    if (f.size() >= MAVLINK_CORE_HEADER_MAVLINK1_LEN + 1 && f[0] == MAVLINK_STX_MAVLINK1) {
+        const std::size_t len = f[1];
+        if (f.size() < MAVLINK_CORE_HEADER_MAVLINK1_LEN + 1 + len) return false;
+        m.magic          = f[0];
+        m.len            = (uint8_t)len;
+        m.incompat_flags = 0;
+        m.compat_flags   = 0;
+        m.seq            = f[2];
+        m.sysid          = f[3];
+        m.compid         = f[4];
+        m.msgid          = f[5];
+        std::memcpy(_MAV_PAYLOAD_NON_CONST(&m), f.data() + MAVLINK_CORE_HEADER_MAVLINK1_LEN + 1, len);
+        return true;
+    }
+    return false;
+}
+
+void MavlinkSender::tx_traffic(std::unordered_map<uint32_t, MessageStats>&      stats,
+                               std::unordered_map<uint32_t, mavlink_message_t>& last) const
+{
+    std::lock_guard<std::mutex> lk(mtx_);
+    stats = tx_stats_;
+    last  = tx_last_;
+}
+
 // The stick frame first, then the queue. A stick frame the transport refuses
 // simply stays until the next one replaces it.
 template <class Write>
@@ -120,8 +164,15 @@ void MavlinkSender::drain(Write write)
         const std::vector<uint8_t>& wire =
             signing::sign_frame(link, frame, signed_frame_) ? signed_frame_ : frame;
         const auto written = write(wire);
-        if (tlog_ && frame_sent((int)written, wire.size()))
-            tlog_->add(wire.data(), wire.size());
+        if (frame_sent((int)written, wire.size())) {
+            if (tlog_) tlog_->add(wire.data(), wire.size());
+            // The unsigned frame: signing changes nothing the inspector shows.
+            mavlink_message_t m;
+            if (frame_to_message(frame, m)) {
+                tx_stats_[m.msgid].record(std::chrono::steady_clock::now());
+                tx_last_[m.msgid] = m;
+            }
+        }
         return written;
     };
 

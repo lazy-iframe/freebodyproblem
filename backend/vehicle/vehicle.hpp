@@ -73,6 +73,10 @@ struct VehicleSnapshot {
     std::unordered_map<std::string, ParamEntry> params;
     uint32_t                                    params_generation = 0;
     std::unordered_map<uint32_t, MessageStats>  msg_stats;
+    // The same for what this ground station sent the vehicle, with the last of
+    // each message decoded for the inspector. See MavlinkSender::tx_traffic().
+    std::unordered_map<uint32_t, MessageStats>      tx_stats;
+    std::unordered_map<uint32_t, mavlink_message_t> tx_last_messages;
     std::vector<StatusText>                     status_texts;
 
     // Messages are this vehicle's; bytes and framing errors belong to the link

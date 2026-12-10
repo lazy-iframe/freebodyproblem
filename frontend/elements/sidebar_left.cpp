@@ -28,6 +28,8 @@ void draw_sidebar_left(MavlinkSender* sender, const VehicleState* vs,
                        const std::unordered_map<std::string, ParamEntry>* params,
                        AppSettings* settings,
                        const std::unordered_map<uint32_t, MessageStats>* msg_stats,
+                       const std::unordered_map<uint32_t, MessageStats>* tx_stats,
+                       const std::unordered_map<uint32_t, mavlink_message_t>* tx_last,
                        uint64_t total_messages,
                        uint64_t total_bytes,
                        uint64_t parse_errors,
@@ -112,7 +114,8 @@ void draw_sidebar_left(MavlinkSender* sender, const VehicleState* vs,
                                               settings, links, vehicles,
                                               active_vehicle);                      break;
     case Tab::Flight:     draw_tab_flight(sender, vs);                              break;
-    case Tab::Mavlink:    draw_tab_mavlink(sender, vs, msg_stats, total_messages,
+    case Tab::Mavlink:    draw_tab_mavlink(sender, vs, msg_stats, tx_stats, tx_last,
+                                           total_messages,
                                            total_bytes, parse_errors);              break;
     case Tab::Params:     draw_tab_params(sender, vs, params);                      break;
     case Tab::Mission:    draw_tab_mission(sender, vs, pick);                       break;

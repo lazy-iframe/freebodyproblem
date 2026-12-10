@@ -353,6 +353,14 @@ public:
     // to no vehicle.
     void set_tlog(Tlog* log) { tlog_ = log; }
 
+    // What this sender has put on the wire, per message ID, for the MAVLink
+    // inspector: the same counts and rates the parser keeps for what arrives,
+    // and the last frame of each ID decoded back into a message. Recorded in
+    // drain(), so only frames the transport took are counted. Copied out under
+    // the queue lock; call from the vehicle thread when publishing a snapshot.
+    void tx_traffic(std::unordered_map<uint32_t, MessageStats>&      stats,
+                    std::unordered_map<uint32_t, mavlink_message_t>& last) const;
+
     // How many reboots have been asked of this vehicle, from any panel. The
     // event log marks each one, so the operator can see where the messages
     // they asked for a restart after begin — whichever button did the asking.
@@ -557,6 +565,9 @@ private:
     std::atomic<signing::LinkKey*>          signing_link_ { nullptr };
     std::vector<uint8_t>                    signed_frame_;   // under mtx_; see drain()
     Tlog*                                   tlog_ = nullptr;
+    // Outbound traffic, under mtx_; see tx_traffic().
+    std::unordered_map<uint32_t, MessageStats>      tx_stats_;
+    std::unordered_map<uint32_t, mavlink_message_t> tx_last_;
     std::mutex                              tx_mtx_;
 
     mutable std::mutex                      mtx_;

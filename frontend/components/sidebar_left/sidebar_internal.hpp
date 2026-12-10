@@ -52,7 +52,9 @@ void draw_tab_mission(MavlinkSender* sender, const VehicleState* vs,
 
 void draw_tab_mavlink(MavlinkSender* sender,
                       const VehicleState* vs,
-                      const std::unordered_map<uint32_t, MessageStats>* stats,
+                      const std::unordered_map<uint32_t, MessageStats>* rx_stats,
+                      const std::unordered_map<uint32_t, MessageStats>* tx_stats,
+                      const std::unordered_map<uint32_t, mavlink_message_t>* tx_last,
                       uint64_t total_messages,
                       uint64_t total_bytes,
                       uint64_t parse_errors);

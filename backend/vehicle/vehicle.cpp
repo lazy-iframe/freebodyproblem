@@ -226,6 +226,7 @@ void Vehicle::publish(bool param_fetch_active, bool republish_params)
     // Owned by this thread, not the parser — see the field's note.
     snap_.state.param_fetch_active = param_fetch_active;
     snap_.msg_stats      = parser_.msg_stats();
+    sender_.tx_traffic(snap_.tx_stats, snap_.tx_last_messages);
     snap_.total_messages = parser_.total_messages();
     snap_.total_bytes    = link_bytes_.load(std::memory_order_relaxed);
     snap_.parse_errors   = link_parse_errors_.load(std::memory_order_relaxed);

@@ -31,10 +31,24 @@
 // aircraft need not be a message the next one sends at all, and the field list
 // beneath it would be describing a row that is no longer there. The request
 // form below it is a scratchpad and stays where the operator left it.
+//
+// Received and sent traffic are two lists with a selection each, so flipping
+// between them to compare a command with its answer keeps both rows picked.
 struct MavlinkTabState {
-    uint32_t selected_id = UINT32_MAX;
-    uint32_t prev_sel    = UINT32_MAX;   // detect selection changes
+    bool     show_tx     = false;
+    uint32_t selected_rx = UINT32_MAX;
+    uint32_t selected_tx = UINT32_MAX;
+    uint32_t prev_sel    = UINT32_MAX;   // detect received-selection changes
+
+    uint32_t& selected() { return show_tx ? selected_tx : selected_rx; }
 };
+
+static uint64_t total_count(const std::unordered_map<uint32_t, MessageStats>* stats)
+{
+    uint64_t n = 0;
+    if (stats) for (const auto& [id, st] : *stats) n += st.count;
+    return n;
+}
 static VehicleUiState<MavlinkTabState> s_state;
 
 static int      s_req_msg_id   = 0;
@@ -42,7 +56,9 @@ static float    s_req_hz       = 4.0f;
 
 void draw_tab_mavlink(MavlinkSender* sender,
                       const VehicleState* vs,
-                      const std::unordered_map<uint32_t, MessageStats>* stats,
+                      const std::unordered_map<uint32_t, MessageStats>* rx_stats,
+                      const std::unordered_map<uint32_t, MessageStats>* tx_stats,
+                      const std::unordered_map<uint32_t, mavlink_message_t>* tx_last,
                       uint64_t total_messages,
                       uint64_t total_bytes,
                       uint64_t parse_errors)
@@ -52,10 +68,15 @@ void draw_tab_mavlink(MavlinkSender* sender,
     themed_sep();
     ImGui::Spacing();
 
+    const uint64_t total_sent = total_count(tx_stats);
+
     // ── Summary line ──────────────────────────────────────────────────────────
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { 6.0f, 2.0f });
-    ImGui::TextColored(accent_col(), "msgs");  ImGui::SameLine(0, 4);
+    ImGui::TextColored(accent_col(), "rx");  ImGui::SameLine(0, 4);
     ImGui::TextColored(col_data(), "%llu", (unsigned long long)total_messages);
+    ImGui::SameLine(0, 10);
+    ImGui::TextColored(accent_col(), "tx");  ImGui::SameLine(0, 4);
+    ImGui::TextColored(col_data(), "%llu", (unsigned long long)total_sent);
     ImGui::SameLine(0, 10);
     ImGui::TextColored(accent_col(), "bytes"); ImGui::SameLine(0, 4);
     ImGui::TextColored(col_data(), "%llu", (unsigned long long)total_bytes);
@@ -66,8 +87,23 @@ void draw_tab_mavlink(MavlinkSender* sender,
     ImGui::PopStyleVar();
     ImGui::Spacing();
 
+    // ── RECEIVED / SENT ───────────────────────────────────────────────────────
+    {
+        const float w2 = (ImGui::GetContentRegionAvail().x - 4.0f) * 0.5f;
+        if (ui_tab_button("RECEIVED###mav_rx", { w2, 22.0f }, !s_state->show_tx))
+            s_state->show_tx = false;
+        ImGui::SameLine(0, 4);
+        if (ui_tab_button("SENT###mav_tx", { w2, 22.0f }, s_state->show_tx))
+            s_state->show_tx = true;
+    }
+    ImGui::Spacing();
+
+    const bool tx = s_state->show_tx;
+    const std::unordered_map<uint32_t, MessageStats>* stats = tx ? tx_stats : rx_stats;
+    uint32_t& selected_id = s_state->selected();
+
     if (!stats || stats->empty()) {
-        ImGui::TextDisabled("No messages received.");
+        ImGui::TextDisabled(tx ? "No messages sent." : "No messages received.");
         // Still show request panel even with no traffic
     }
 
@@ -108,7 +144,7 @@ void draw_tab_mavlink(MavlinkSender* sender,
 
             for (const Row& r : rows) {
                 ImGui::TableNextRow();
-                const bool selected = (r.id == s_state->selected_id);
+                const bool selected = (r.id == selected_id);
 
                 ImGui::TableSetColumnIndex(0);
                 ImGui::PushID((int)r.id);
@@ -118,7 +154,7 @@ void draw_tab_mavlink(MavlinkSender* sender,
                         ImGuiSelectableFlags_SpanAllColumns |
                         ImGuiSelectableFlags_AllowOverlap,
                         { 0.0f, 0.0f }))
-                    s_state->selected_id = selected ? UINT32_MAX : r.id;
+                    selected_id = selected ? UINT32_MAX : r.id;
                 const bool row_hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal);
                 ImGui::PopID();
 
@@ -154,11 +190,12 @@ void draw_tab_mavlink(MavlinkSender* sender,
         ImGui::PopStyleColor(); // ChildBg
     }
 
-    // Sync req ID when selection changes
-    if (s_state->selected_id != s_state->prev_sel) {
-        if (s_state->selected_id != UINT32_MAX)
-            s_req_msg_id = (int)s_state->selected_id;
-        s_state->prev_sel = s_state->selected_id;
+    // Sync req ID when the received selection changes: a sent message is not
+    // one the vehicle can be asked to stream.
+    if (s_state->selected_rx != s_state->prev_sel) {
+        if (s_state->selected_rx != UINT32_MAX)
+            s_req_msg_id = (int)s_state->selected_rx;
+        s_state->prev_sel = s_state->selected_rx;
     }
 
     // ── Detail panel ──────────────────────────────────────────────────────────
@@ -166,20 +203,20 @@ void draw_tab_mavlink(MavlinkSender* sender,
     ImGui::PushStyleColor(ImGuiCol_ChildBg, bg_child_darker());
     if (ImGui::BeginChild("##mavdetail", { -1.0f, det_h }, false)) {
 
-        if (s_state->selected_id == UINT32_MAX) {
+        if (selected_id == UINT32_MAX) {
             ImGui::TextDisabled("Select a message to inspect.");
         } else {
-            const char* dname = mavlink_display_name(s_state->selected_id);
+            const char* dname = mavlink_display_name(selected_id);
             if (dname) {
                 ImGui::TextColored(accent_col(), "%s", dname);
                 ImGui::SameLine(0, 6);
-                ImGui::TextDisabled("(#%u)", s_state->selected_id);
+                ImGui::TextDisabled("(#%u)", selected_id);
             } else {
-                ImGui::TextColored(accent_col(), "MSG_%u", s_state->selected_id);
+                ImGui::TextColored(accent_col(), "MSG_%u", selected_id);
             }
 
             if (stats) {
-                auto it = stats->find(s_state->selected_id);
+                auto it = stats->find(selected_id);
                 if (it != stats->end()) {
                     ImGui::SameLine(0, 10);
                     ImGui::TextDisabled("%llu msgs  %.1f Hz",
@@ -193,14 +230,19 @@ void draw_tab_mavlink(MavlinkSender* sender,
             ImGui::PopStyleColor();
             ImGui::Spacing();
 
-            if (vs) {
-                auto it = vs->last_messages.find(s_state->selected_id);
-                if (it != vs->last_messages.end()) {
+            const std::unordered_map<uint32_t, mavlink_message_t>* last =
+                tx ? tx_last : (vs ? &vs->last_messages : nullptr);
+            if (last) {
+                auto it = last->find(selected_id);
+                if (it != last->end()) {
+                    if (tx)
+                        ImGui::TextDisabled("last sent as %u/%u  seq %u",
+                            it->second.sysid, it->second.compid, it->second.seq);
                     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { 4.0f, 2.0f });
-                    mavlink_display_draw(s_state->selected_id, it->second);
+                    mavlink_display_draw(selected_id, it->second);
                     ImGui::PopStyleVar();
                 } else {
-                    ImGui::TextDisabled("No data received yet.");
+                    ImGui::TextDisabled(tx ? "Nothing sent yet." : "No data received yet.");
                 }
             }
         }

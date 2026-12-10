@@ -540,7 +540,8 @@ static void render_ui()
 
     if (!video_full && !swarm)
         draw_sidebar_left(sender, &vs, &g_conn_req, link_status, &params, &g_settings,
-                          &stats, total_msg, total_bytes, errors,
+                          &stats, &snap.tx_stats, &snap.tx_last_messages,
+                          total_msg, total_bytes, errors,
                           g_fleet.links(), chips, g_fleet.active_id(),
                           &g_mission_pick);
     if (swarm) swarm_view_layout(g_swarm_fleet);

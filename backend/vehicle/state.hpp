@@ -131,6 +131,31 @@ struct MessageStats {
     uint32_t win_count = 0;
     static constexpr double RATE_WINDOW_S = 1.0;
 
+    // Counts one message at `now`. Until the first window closes, its count so
+    // far stands in once it spans a quarter second, so a new message shows a
+    // rate within a few arrivals — but not from a burst that landed in one
+    // batch, whose span is next to nothing. A message back after a long
+    // silence starts again, rather than showing the rate it had before.
+    void record(std::chrono::steady_clock::time_point now) {
+        if (count == 0 || now - last_seen > std::chrono::seconds(10)) {
+            win_start = now;
+            win_count = 0;
+            rate_hz   = 0.0;
+        } else {
+            ++win_count;
+            const double el = std::chrono::duration<double>(now - win_start).count();
+            if (el >= RATE_WINDOW_S) {
+                rate_hz   = win_count / el;
+                win_start = now;
+                win_count = 0;
+            } else if (rate_hz <= 0.0 && win_count >= 3 && el >= 0.25) {
+                rate_hz = win_count / el;
+            }
+        }
+        last_seen = now;
+        ++count;
+    }
+
     // The rate, unless the message has stopped: then it falls as the silence
     // grows, so a stream that ends does not stay on the screen. Overdue only
     // past two of its intervals and a quarter second more — the screen reads
