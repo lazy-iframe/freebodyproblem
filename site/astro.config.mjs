@@ -61,6 +61,7 @@ export default defineConfig({
 						'guides/joystick',
 						'guides/sensors',
 						'guides/video',
+						'guides/plugins',
 						'guides/mavlink',
 						'guides/tlogs',
 						'guides/audio',

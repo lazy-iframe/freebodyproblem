@@ -16,22 +16,27 @@
  **************************************************************************/
 
 
-// ── User plugins ──────────────────────────────────────────────────────────────
+// ── Example plugins ───────────────────────────────────────────────────────────
 //
-// This file is yours. Each GCS_PLUGIN block below is one square button on the
-// rail down the right of the centre column, top to bottom in the order they
-// appear here.
+// The plugin the app ships with, and a template for your own. It is built into
+// a shared library, examples.so (.dll, .dylib), which the app copies into the
+// plugins folder beside its settings.json the first time it runs — along with
+// this file and fbp_plugin.h, which is all a plugin is built against:
 //
-// The first three are working examples of the camera surface and the fifth
-// shows a button that names itself from its own state; the rest are empty slots
-// to fill in. Delete what you do not want — a slot with no GCS_PLUGIN block
-// simply has no button.
+//     g++ -std=c++17 -shared -fPIC example_plugins.cpp -o examples.so
+//
+// Each GCS_PLUGIN block below is one square button on the rail down the right
+// of the centre column, top to bottom in the order they appear here. The first
+// three are working examples of the camera surface and the fifth shows a button
+// that names itself from its own state; the rest are empty slots. Delete the
+// library from the plugins folder and its buttons are gone; put your own beside
+// it and yours appear.
 //
 // At the bottom are the video-event handlers, which are not buttons at all:
 // they run when the operator clicks or drags a box on the feed itself. See
 // README.md in this folder.
 
-#include "plugins/plugin_api.hpp"
+#include "fbp_plugin.h"
 
 #include <cstdio>
 #include <ctime>
@@ -103,11 +108,11 @@ GCS_PLUGIN(function3, "F3", "FUNCTION 3", "Point the gimbal nadir (-90 deg pitch
 
 // ── FUNCTION 4 ───────────────────────────────────────────────────────────────
 
-GCS_PLUGIN(function4, "F4", "FUNCTION 4", "Unassigned — edit plugins/user_plugins.cpp")
+GCS_PLUGIN(function4, "F4", "whatever", "Unassigned \xe2\x80\x94 edit example_plugins.cpp")
 {
     // ctx.vehicle carries this frame's telemetry: ctx.vehicle->alt_rel,
-    // ->groundspeed, ->armed, ->custom_mode, and so on.
-    gcs_log("function 4 (alt %.1f m)", (double)ctx.vehicle->alt_rel);
+    // ->groundspeed, ->armed, ->mode, and so on. See GcsVehicle in fbp_plugin.h.
+    gcs_log("function 4 (%s, alt %.1f m)", ctx.vehicle->mode, (double)ctx.vehicle->alt_rel);
 }
 
 // ── FUNCTION 5 — a button that renames itself ────────────────────────────────
@@ -140,28 +145,32 @@ GCS_PLUGIN_INIT(function5)
 
 // ── FUNCTION 6 ───────────────────────────────────────────────────────────────
 
-GCS_PLUGIN(function6, "F6", "FUNCTION 6", "Unassigned — edit plugins/user_plugins.cpp")
+GCS_PLUGIN(function6, "F6", "FUNCTION 6", "Unassigned \xe2\x80\x94 edit example_plugins.cpp")
 {
     // ctx.sender->command_long(ctx.tsys, ctx.tcomp, <MAV_CMD>, p1…p7) sends any
-    // command the autopilot or payload understands.
+    // command the autopilot or payload understands, and ctx.sender->send_message
+    // any MAVLink message at all, from its id and its payload bytes:
+    //
+    //     const uint8_t ack[3] = { 0, 0, 0 };           // command (uint16), result
+    //     ctx.sender->send_message(77, ack, sizeof(ack));   // COMMAND_ACK
     gcs_log("function 6");
 }
 
-GCS_PLUGIN(function7, "F7", "FUNCTION 7", "Unassigned — edit plugins/user_plugins.cpp")
+GCS_PLUGIN(function7, "F7", "FUNCTION 7", "Unassigned \xe2\x80\x94 edit example_plugins.cpp")
 {
     // ctx.sender->command_long(ctx.tsys, ctx.tcomp, <MAV_CMD>, p1…p7) sends any
     // command the autopilot or payload understands.
     gcs_log("function 7");
 }
 
-GCS_PLUGIN(function8, "F8", "FUNCTION 8", "Unassigned — edit plugins/user_plugins.cpp")
+GCS_PLUGIN(function8, "F8", "FUNCTION 8", "Unassigned \xe2\x80\x94 edit example_plugins.cpp")
 {
     // ctx.sender->command_long(ctx.tsys, ctx.tcomp, <MAV_CMD>, p1…p7) sends any
     // command the autopilot or payload understands.
     gcs_log("function 8");
 }
 
-GCS_PLUGIN(function9, "F9", "FUNCTION 9", "Unassigned — edit plugins/user_plugins.cpp")
+GCS_PLUGIN(function9, "F9", "FUNCTION 9", "Unassigned \xe2\x80\x94 edit example_plugins.cpp")
 {
     // ctx.sender->command_long(ctx.tsys, ctx.tcomp, <MAV_CMD>, p1…p7) sends any
     // command the autopilot or payload understands.

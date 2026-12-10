@@ -30,7 +30,7 @@
 #include "frontend/source/app_log.hpp"
 #include "backend/mavlink/sender/sender.hpp"
 #include "backend/vehicle/firmware_profile.hpp"
-#include "plugins/plugin_api.hpp"   // gcs_camera_* are implemented here
+#include "frontend/source/plugin_host.hpp"   // gcs_camera_* are implemented here
 #include "imgui.h"
 #include "stb_image_write.h"
 
@@ -158,7 +158,7 @@ static ImVec2 s_pick_from{};      // screen position of the press
 
 // Screen point → frame coordinates, clamped to the picture. A drag that leaves
 // the image still resolves against its edge rather than reporting nonsense.
-static VideoPoint frame_point(ImVec2 pos, ImVec2 p0, ImVec2 p1)
+static GcsVideoPoint frame_point(ImVec2 pos, ImVec2 p0, ImVec2 p1)
 {
     const float w = (p1.x - p0.x) > 1.0f ? (p1.x - p0.x) : 1.0f;
     const float h = (p1.y - p0.y) > 1.0f ? (p1.y - p0.y) : 1.0f;
@@ -178,14 +178,14 @@ static VideoPoint frame_point(ImVec2 pos, ImVec2 p0, ImVec2 p1)
     if (x < 0) x = 0;
     if (y < 0) y = 0;
 
-    return VideoPoint{ u, v, x, y };
+    return GcsVideoPoint{ u, v, x, y };
 }
 
 static void draw_video_picker(const VehicleState& vs, MavlinkSender* sender,
                               ImVec2 p0, ImVec2 p1)
 {
-    const bool want_click = gcs_video_has_click_handlers();
-    const bool want_box   = gcs_video_has_box_handlers();
+    const bool want_click = plugin_has_video_click();
+    const bool want_box   = plugin_has_video_box();
     if (!want_click && !want_box) return;   // nobody listening: leave clicks alone
     if (s_tex_w <= 0 || s_tex_h <= 0)  return;
 
@@ -226,26 +226,26 @@ static void draw_video_picker(const VehicleState& vs, MavlinkSender* sender,
 
     if (is_box) {
         if (!want_box) return;
-        const VideoPoint a = frame_point(s_pick_from, p0, p1);
-        const VideoPoint b = frame_point(now, p0, p1);
+        const GcsVideoPoint a = frame_point(s_pick_from, p0, p1);
+        const GcsVideoPoint b = frame_point(now, p0, p1);
 
         // Handed over as top-left / bottom-right whichever way it was dragged;
         // a handler should not have to sort corners before using them.
-        VideoBox box;
-        box.min = VideoPoint{ a.u < b.u ? a.u : b.u, a.v < b.v ? a.v : b.v,
+        GcsVideoBox box;
+        box.min = GcsVideoPoint{ a.u < b.u ? a.u : b.u, a.v < b.v ? a.v : b.v,
                               a.x < b.x ? a.x : b.x, a.y < b.y ? a.y : b.y };
-        box.max = VideoPoint{ a.u < b.u ? b.u : a.u, a.v < b.v ? b.v : a.v,
+        box.max = GcsVideoPoint{ a.u < b.u ? b.u : a.u, a.v < b.v ? b.v : a.v,
                               a.x < b.x ? b.x : a.x, a.y < b.y ? b.y : a.y };
         box.frame_w = s_tex_w;
         box.frame_h = s_tex_h;
-        gcs_video_dispatch_box(ctx, box);
+        plugin_video_box(ctx, box);
     } else {
         if (!want_click) return;
-        VideoClick click;
+        GcsVideoClick click;
         click.at      = frame_point(now, p0, p1);
         click.frame_w = s_tex_w;
         click.frame_h = s_tex_h;
-        gcs_video_dispatch_click(ctx, click);
+        plugin_video_click(ctx, click);
     }
 }
 
@@ -790,21 +790,19 @@ PluginContext center_view_plugin_context(const VehicleState& vs,
         s_vp.state.load(std::memory_order_acquire) == VideoState::Playing;
 
     PluginContext ctx{};
-    ctx.vehicle   = &vs;
-    ctx.sender    = sender;
-    ctx.connected = vs.has_heartbeat;
-    ctx.tsys      = ctx.connected ? vs.sysid  : 1;
-    ctx.tcomp     = ctx.connected ? vs.compid : 1;
+    ctx.vehicle = &vs;
+    ctx.sender  = sender;
     // Frame size comes from the uploaded texture rather than s_vp, which would
     // need the frame lock for a number the caller only reads.
-    ctx.camera    = PluginCamera{ playing, s_vp.url,
-                                  playing ? s_tex_w : 0,
-                                  playing ? s_tex_h : 0 };
-    ctx.slot      = -1;
+    ctx.camera.size      = sizeof(GcsCamera);
+    ctx.camera.streaming = playing;
+    ctx.camera.url       = s_vp.url;
+    ctx.camera.frame_w   = playing ? s_tex_w : 0;
+    ctx.camera.frame_h   = playing ? s_tex_h : 0;
     return ctx;
 }
 
-// ── Camera API exposed to plugins (plugins/plugin_api.hpp) ────────────────────
+// ── Camera API exposed to plugins (plugins/fbp_plugin.h) ──────────────────────
 //
 // UI-thread only, which is where plugins run: they touch the GStreamer pipeline
 // and the GL texture, neither of which is safe from another thread.

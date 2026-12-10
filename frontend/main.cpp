@@ -106,7 +106,7 @@
 #include "frontend/components/others/mcp_approval.hpp"
 #include "frontend/source/mission_pick.hpp"
 #include "frontend/source/audio.hpp"
-#include "plugins/plugin_api.hpp"
+#include "frontend/source/plugin_host.hpp"
 
 using Clock = std::chrono::steady_clock;
 
@@ -191,6 +191,21 @@ static std::string executable_dir()
 #endif
     const size_t slash = p.find_last_of("/\\");
     return (slash == std::string::npos) ? std::string(".") : p.substr(0, slash);
+}
+
+// The example plugin the app ships with, its source and the header, wherever
+// this install keeps them; empty when it has none. Copied into the user's
+// plugins folder the first time the app runs: see plugin_host_load().
+static std::string find_bundled_plugins()
+{
+    const std::string exe = executable_dir();
+    for (const std::string& c : { exe + "/../share/freebodyproblem/plugins",   // installed prefix
+                                  exe + "/../Resources/plugins",               // macOS .app bundle
+                                  exe + "/plugins" }) {                        // portable, and the build tree
+        std::error_code ec;
+        if (std::filesystem::is_directory(c, ec)) return c;
+    }
+    return {};
 }
 
 // First readable candidate wins; empty string when the asset is nowhere.
@@ -309,6 +324,7 @@ static void render_ui()
     g_conn_req.disconnect         = false;
     g_conn_req.disconnect_link_id = 0;
     g_conn_req.reboot_vehicle     = VehicleId{};
+    g_conn_req.rename_vehicle     = VehicleId{};
     g_conn_req.signing_vehicle    = VehicleId{};
     g_close_req           = false;
 
@@ -318,6 +334,7 @@ static void render_ui()
 
     VehicleSnapshot snap;
     if (veh) veh->snapshot(snap);
+    plugin_host_set_active(veh, snap.state);
 
     // Bound to the names the panels below already use. An absent vehicle leaves
     // these default-constructed, which is exactly the disconnected screen.
@@ -710,29 +727,27 @@ int main()
     audio_set_volume (g_settings.audio_volume);
     audio_init();
 
-    // User plugins get their startup pass here: last thing before the first
-    // frame, so a hook may rename its button, open a device or start a worker
-    // with the video and settings stack already up behind it.
-    gcs_plugins_init();
+    // Plugins are loaded here: last thing before the first frame, so one may
+    // rename its button, open a device or start a worker with the video and
+    // settings stack already up behind it. From the folder beside settings.json,
+    // unless FBP_PLUGIN_DIR names another — which is how a plugin being worked
+    // on is run straight out of its build folder.
+    {
+        const char* dev = std::getenv("FBP_PLUGIN_DIR");
+        if (dev && *dev)
+            plugin_host_load(dev, {});
+        else
+            plugin_host_load((std::filesystem::path(settings_path()).parent_path() / "plugins").string(),
+                             find_bundled_plugins());
+    }
 
     // An approved or allowed run_plugin lands here, on the UI thread, with the
     // same context the rail would build — but for the vehicle the assistant
     // named, which need not be the one on screen.
     g_mcp.set_plugin_runner([](int slot, Vehicle& v) {
-        const std::vector<PluginSlot>& slots = gcs_plugins();
-        if (slot < 0 || (size_t)slot >= slots.size()) return false;
         VehicleSnapshot snap;
         v.snapshot(snap);
-        PluginContext ctx = center_view_plugin_context(snap.state, &v.sender());
-        ctx.slot = slot;
-        try {
-            slots[slot].fn(ctx);
-        } catch (const std::exception& e) {
-            gcs_log("plugin %s threw: %s", slots[slot].label.c_str(), e.what());
-        } catch (...) {
-            gcs_log("plugin %s threw", slots[slot].label.c_str());
-        }
-        return true;
+        return plugin_run_button(slot, center_view_plugin_context(snap.state, &v.sender()));
     });
 
     while (!glfwWindowShouldClose(window)) {

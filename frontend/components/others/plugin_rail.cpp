@@ -20,7 +20,7 @@
 #include "frontend/elements/center_view.hpp"
 #include "frontend/components/others/ui_kit.hpp"
 #include "frontend/source/app_log.hpp"
-#include "plugins/plugin_api.hpp"
+#include "frontend/source/plugin_host.hpp"
 #include "imgui.h"
 
 #include <cstdio>
@@ -71,20 +71,6 @@ static bool press_flash_active(size_t slot)
 {
     if (slot >= s_last_press.size() || s_last_press[slot] <= 0.0) return false;
     return (ImGui::GetTime() - s_last_press[slot]) < PRESS_FLASH_S;
-}
-
-// A plugin is arbitrary user code. Letting it throw through ImGui's frame would
-// leave the draw list half-built and take the process with it, so the blast
-// radius stops here: log which button broke and keep flying.
-static void run_plugin(const PluginSlot& slot, const PluginContext& ctx)
-{
-    try {
-        slot.fn(ctx);
-    } catch (const std::exception& e) {
-        gcs_log("plugin %s threw: %s", slot.label.c_str(), e.what());
-    } catch (...) {
-        gcs_log("plugin %s threw", slot.label.c_str());
-    }
 }
 
 void draw_plugin_rail(const VehicleState& vs, MavlinkSender* sender,
@@ -153,7 +139,7 @@ void draw_plugin_rail(const VehicleState& vs, MavlinkSender* sender,
 
         if (slots.empty()) {
             ImGui::PushTextWrapPos(w - RAIL_PAD);
-            ImGui::TextDisabled("No plugins built. See plugins/README.md");
+            ImGui::TextDisabled("No plugins loaded. Put one in the plugins folder beside settings.json.");
             ImGui::PopTextWrapPos();
             ImGui::End();
             ImGui::PopStyleVar(3);
@@ -212,8 +198,7 @@ void draw_plugin_rail(const VehicleState& vs, MavlinkSender* sender,
                 if (pressed) {
                     gcs_log("plugin: %s", s.label.c_str());
                     s_last_press[i] = ImGui::GetTime();
-                    ctx.slot = (int)i;
-                    run_plugin(s, ctx);
+                    plugin_run_button((int)i, ctx);
                 }
                 if (ImGui::IsItemHovered() && !s.tooltip.empty())
                     ImGui::SetTooltip("%s\n%s", s.label.c_str(), s.tooltip.c_str());

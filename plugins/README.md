@@ -1,10 +1,12 @@
 # Plugins
 
-Every square button on the rail down the right of the centre column is one C++
-function in this folder. Write the function, rebuild, press the button.
+Every square button on the rail down the right of the centre column is a
+function in a plugin: a shared library the app loads when it starts. Nothing of
+a plugin is compiled into the app, and a plugin needs nothing of the app's but
+one header, [`fbp_plugin.h`](fbp_plugin.h).
 
 ```cpp
-#include "plugins/plugin_api.hpp"
+#include "fbp_plugin.h"
 
 GCS_PLUGIN(shutter, "SHT", "SHUTTER", "Trigger the camera shutter once")
 {
@@ -15,24 +17,56 @@ GCS_PLUGIN(shutter, "SHT", "SHUTTER", "Trigger the camera shutter once")
 }
 ```
 
+Build it and put it in the plugins folder; the button is there the next time the
+app starts.
+
+| Platform | Build | Plugins folder |
+| --- | --- | --- |
+| Linux | `g++ -std=c++17 -shared -fPIC shutter.cpp -o shutter.so` | `~/.config/freebodyproblem/plugins` (or under `$XDG_CONFIG_HOME`) |
+| macOS | `clang++ -std=c++17 -shared -fPIC shutter.cpp -o shutter.dylib` | `~/.config/freebodyproblem/plugins` |
+| Windows | `cl /std:c++17 /LD /EHsc shutter.cpp` | `%APPDATA%\freebodyproblem\plugins` |
+
+That folder sits beside `settings.json`. The first time the app runs it creates
+it and puts the example plugin there — `examples.so`, its source
+`example_plugins.cpp`, this file and `fbp_plugin.h` — so there are buttons to
+press and a template to copy. They are yours from then on: delete `examples.so`
+and its ten buttons are gone, and they do not come back.
+
 `GCS_PLUGIN(ident, tag, label, tooltip)` takes a unique C++ identifier, the 1–3
 characters drawn inside the square, the caption under it, and the hover text
 (`nullptr` for none). The body is an ordinary function with one implicit
 argument, `ctx`. The tag and label are what the button starts up as; both can be
 changed later — see [Naming the button](#naming-the-button).
 
-New `.cpp` files here are picked up by CMake on the next configure — no source
-list to edit. `plugin_api.hpp` and `plugin_registry.cpp` are the framework;
-everything else in this folder is yours. `user_plugins.cpp` ships with six
-example slots (`FUNCTION 1`…`FUNCTION 6`), the first three of them working
-camera examples.
+A plugin is ordinary native code. It can link whatever it likes — a ROS client
+library, a vendor SDK, a tracker — start threads, open devices, and do any
+amount of work behind a button.
+
+## Loading
+
+- Every `.so` (`.dylib`, `.dll`) in the folder is loaded, in file-name order,
+  and buttons run down the rail in that order: within a file, the order they
+  are written. Prefix file names (`10_camera.so`, `20_gimbal.so`) to arrange them.
+- The event log says what happened to each one: `plugin shutter.so loaded: 1
+  button(s)`, or why it was not.
+- A plugin built against a different `GCS_PLUGIN_API_VERSION` is refused, not
+  loaded. The number only changes when an old plugin could not survive; rebuild
+  against the app's current header. New fields are added to the end of the
+  structs without it changing.
+- Plugins load once, at startup, and are never unloaded. Restart the app to
+  pick up a rebuilt one.
+- Set `FBP_PLUGIN_DIR` to load from another folder instead — a plugin's own
+  build folder while working on it: `FBP_PLUGIN_DIR=build/plugins ./build/freebodyproblem`.
+- **A plugin runs inside the app, with the app's rights.** Anything in that
+  folder is code you are choosing to run, and a crash in it is a crash of the
+  ground station.
 
 ## What `ctx` gives you
 
 | Field | What it holds |
 | --- | --- |
-| `ctx.vehicle` | `const VehicleState*` — this frame's telemetry: `alt_rel`, `groundspeed`, `armed`, `custom_mode`, `lat`/`lon`, battery, EKF, … |
-| `ctx.sender` | `MavlinkSender*` — queues commands to the vehicle |
+| `ctx.vehicle` | `const GcsVehicle*` — this frame's telemetry, what the topbar and HUD show: `mode`, `armed`, `lat`/`lon`, `alt_rel`, `alt_asl`, `roll`/`pitch`/`yaw`, `heading`, `airspeed`, `groundspeed`, `climb`, `throttle`, GPS fix and satellites, `voltage_V`, `current_A`, `battery_remaining`, `time_since_boot_s`. Units are in `fbp_plugin.h` |
+| `ctx.sender` | sends to this vehicle: `command_long` and `send_message` |
 | `ctx.connected` | a heartbeat has been seen; `tsys`/`tcomp` are real |
 | `ctx.tsys`, `ctx.tcomp` | target system / component id |
 | `ctx.camera` | `streaming`, `url`, `frame_w`, `frame_h` for the live feed |
@@ -42,15 +76,66 @@ camera examples.
 
 ## Sending to the vehicle
 
-`ctx.sender` exposes the named commands the GCS itself uses (`arm`, `takeoff`,
-`set_mode`, `do_set_servo`, `set_param`, …) plus the generic escape hatch:
+Any `MAV_CMD`, as a `COMMAND_LONG`:
 
 ```cpp
 ctx.sender->command_long(ctx.tsys, ctx.tcomp, cmd, p1, p2, p3, p4, p5, p6, p7);
 ```
 
-which sends any `MAV_CMD` as a `COMMAND_LONG`. See
-`backend/mavlink/sender/sender.hpp` for the full list.
+And any MAVLink message at all, from its id and its payload as it goes on the
+wire. The app adds the header, sequence number, checksum and signature, and the
+frame is in the telemetry log like any other:
+
+```cpp
+// With MAVLink's generated headers in your plugin, the packed struct is the payload.
+mavlink_set_position_target_local_ned_t sp = {};
+sp.target_system = ctx.tsys;  sp.target_component = ctx.tcomp;
+sp.coordinate_frame = MAV_FRAME_LOCAL_NED;  sp.type_mask = 0x0DF8;  sp.x = 10;
+ctx.sender->send_message(MAVLINK_MSG_ID_SET_POSITION_TARGET_LOCAL_NED, &sp, sizeof(sp));
+```
+
+Without them, pack the bytes yourself: little-endian, fields in MAVLink's wire
+order (largest type first, not the order the XML lists them). A message the
+app's dialect, `ardupilotmega`, does not define needs its CRC seed as a fourth
+argument; without it `send_message` returns `false`.
+
+From a thread of the plugin's own there is no `ctx`. `gcs_command_long(...)` and
+`gcs_send_message(...)` are the same calls as free functions and go to the
+vehicle on screen, and `gcs_vehicle(v)` fills a `GcsVehicle` with its state as
+of the last frame. Those three and `gcs_log` are the only calls safe off the UI
+thread.
+
+What a plugin cannot do yet is *receive*: there is no hook for incoming
+messages beyond the fields in `GcsVehicle`.
+
+## Without the macros
+
+The macros are C++ convenience and compile into the plugin. Underneath is a C
+interface, and a plugin in C — or anything that can export two C functions —
+uses it directly:
+
+```c
+#include "fbp_plugin.h"
+
+static const GcsHost* host;
+
+static void press(const GcsContext* ctx, void* user)
+{
+    const float p[7] = { 0, 0, 0, 0, 1, 0, 0 };
+    host->command_long(ctx->tsys, ctx->tcomp, 203, p);
+    host->log("shutter fired");
+}
+
+GCS_PLUGIN_EXPORT uint32_t gcs_plugin_api_version(void) { return GCS_PLUGIN_API_VERSION; }
+GCS_PLUGIN_EXPORT int gcs_plugin_load(const GcsHost* h)
+{
+    host = h;
+    h->add_button("SHT", "SHUTTER", "Trigger the camera shutter once", press, NULL);
+    return 0;
+}
+```
+
+`GcsHost` in `fbp_plugin.h` is the whole of what the app does for a plugin.
 
 ## Naming the button
 
@@ -103,8 +188,7 @@ GCS_PLUGIN_INIT(payload)
 The hook names the plugin it belongs to and may sit above or below it. Hooks run
 in rail order, on the UI thread, after the link and video stack are up and
 before any frame is drawn — so a hook can also open a device or start a worker,
-not only rename its button. There is no matching shutdown hook. A hook naming a
-plugin that does not exist is reported in the log rather than ignored.
+not only rename its button. There is no matching shutdown hook.
 
 ## Showing that a plugin is live
 
@@ -184,14 +268,11 @@ bool gcs_camera_snapshot(const char* path);  // current frame → PNG; a relativ
 
 ## Rules
 
-- **Button order** is registration order: declaration order within a file, and
-  across files the order their static initialisers ran, which follows the CMake
-  glob — filename order. Prefix filenames (`10_camera.cpp`, `20_gimbal.cpp`) if
-  the exact arrangement matters.
 - **Plugins run on the UI thread**, inside the frame where the button was
   clicked. That is what makes `ctx` safe to read without locking and the sender
   calls safe to issue — but anything that blocks freezes the GCS. Long work
-  belongs on a thread your plugin starts and owns; don't touch `ctx` from it.
-- **Exceptions** escaping a plugin are caught and logged, not fatal. A broken
-  plugin costs you one button, not a flight. Don't rely on it.
+  belongs on a thread your plugin starts and owns; don't touch `ctx` from it,
+  and call only what [Sending to the vehicle](#sending-to-the-vehicle) lists.
+- **Exceptions** escaping a plugin are caught and logged, not fatal. A crash is
+  not an exception: a null pointer in a plugin takes the app with it.
 - **`gcs_log(fmt, …)`** writes to the bottom-bar log and is `printf`-checked.

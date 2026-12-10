@@ -18,7 +18,7 @@
   <a href="#usage"><b>Usage</b></a> &nbsp;·&nbsp;
   <a href="#ai-agents-mcp-1"><b>AI Agents</b></a> &nbsp;·&nbsp;
   <a href="#architecture"><b>Architecture</b></a> &nbsp;·&nbsp;
-  <a href="plugins/README.md"><b>Plugins</b></a><br><br>
+  <a href="#plugins-1"><b>Plugins</b></a><br><br>
 </p>
 
 A modern, fast ground control station for ArduPilot and PX4 autopilots. Several links and several vehicles at once, each parsed on its own thread. Built for operators who know what they're doing.
@@ -203,11 +203,11 @@ This GCS is designed for UAV professionals and enthusiasts already familiar with
 - **Motor interlock**: safety interlock control for helicopters
 
 ### Plugins
-- **User C++ functions on the rail**: a column of square buttons down the right of the centre view, each one a function you write in [`plugins/`](plugins/README.md)
-- **Full vehicle access**: telemetry snapshot, the MAVLink sender, and any `MAV_CMD` via `command_long`
+- **Your own code on the rail**: a column of square buttons down the right of the centre view, each one a function in a plugin you build yourself — a shared library the app loads at startup, built against one header and nothing else of the app's. See [`plugins/`](plugins/README.md)
+- **Full vehicle access**: the telemetry the topbar and HUD show, any `MAV_CMD` via `command_long`, and any MAVLink message at all via `send_message`
 - **Camera surface**: start/stop the feed and save the current frame to PNG, for payload workflows the UI does not model
 - **Clickable video**: click a point or drag a box on the feed to run your own handler, with coordinates in frame space — wired to payload track-point/track-rectangle out of the box
-- **No build wiring**: new `.cpp` files in `plugins/` are globbed by CMake; buttons can rename themselves at runtime
+- **No rebuilding the app**: drop a `.so`, `.dylib` or `.dll` in the `plugins` folder beside `settings.json`; an example plugin and its source are put there on first run. Buttons can rename themselves at runtime
 - **Blue-accented rail**: the app's olive panels with blue on the seams, captions and title where the rest of the UI goes amber, so user code is never mistaken for vehicle chrome
 
 ### AI Agents (MCP)
@@ -440,6 +440,13 @@ On macOS the executable is inside the bundle:
 
 Running straight out of the build tree works: fonts are located next to the
 executable, then in the installed prefix, then in the source tree.
+
+The build also makes the example plugin, `build/plugins/examples.so`, beside its
+source and `fbp_plugin.h`. The app copies that folder into your plugins folder
+the first time it runs and loads plugins from there afterwards, so to try a
+change to `plugins/example_plugins.cpp` straight from the build, point the app
+at it: `FBP_PLUGIN_DIR=build/plugins ./build/freebodyproblem`. See
+[Plugins](#plugins-1).
 
 #### Build Options
 - **MAVLINK_DIALECT**: Default `ardupilotmega`. Supports all the dialects that MAVLink main repo does.
@@ -1295,6 +1302,60 @@ already being written stays where it is; the next one goes to the new folder.
   </tr>
 </table>
 
+### Plugins
+
+The square buttons on the rail beside the video are yours. Each one is a
+function in a **plugin**: a shared library you build yourself and the app loads
+when it starts. Nothing of a plugin is compiled into the app, and a plugin needs
+nothing of the app's but one header, [`plugins/fbp_plugin.h`](plugins/fbp_plugin.h).
+
+```cpp
+#include "fbp_plugin.h"
+
+GCS_PLUGIN(shutter, "SHT", "SHUTTER", "Trigger the camera shutter once")
+{
+    if (!ctx.connected) { gcs_log("shutter: no link"); return; }
+    ctx.sender->command_long(ctx.tsys, ctx.tcomp, 203,   // DO_DIGICAM_CONTROL
+                             0, 0, 0, 0, 1, 0, 0);
+}
+```
+
+Build it, put it in the plugins folder beside `settings.json`, and the button is
+there the next time the app starts:
+
+| Platform | Build | Plugins folder |
+|----------|-------|----------------|
+| Linux    | `g++ -std=c++17 -shared -fPIC shutter.cpp -o shutter.so` | `~/.config/freebodyproblem/plugins` (or under `$XDG_CONFIG_HOME`) |
+| macOS    | `clang++ -std=c++17 -shared -fPIC shutter.cpp -o shutter.dylib` | `~/.config/freebodyproblem/plugins` |
+| Windows  | `cl /std:c++17 /LD /EHsc shutter.cpp` | `%APPDATA%\freebodyproblem\plugins` |
+
+- **An example comes with the app.** On first run the folder is created and
+  given `examples.so`, its source `example_plugins.cpp`, the header and a
+  README: ten buttons to press and a template to copy. Delete `examples.so` and
+  its buttons are gone for good.
+- **What a button can do.** Read the telemetry the topbar and HUD show
+  (`ctx.vehicle`: mode, position, attitude, speeds, battery, GPS), send any
+  `MAV_CMD` (`command_long`) or any MAVLink message at all (`send_message`, from
+  its id and payload bytes), start and stop the video feed, and save a
+  snapshot. It is ordinary native code, so it can also link a ROS client or a
+  vendor SDK and run its own threads.
+- **Video gestures.** `GCS_ON_VIDEO_CLICK` and `GCS_ON_VIDEO_BOX` run your code
+  when the operator clicks a point or drags a box on the feed, with coordinates
+  in the frame rather than the window.
+- **Buttons carry state.** A plugin can rename its button, change the tag
+  inside it, and hold it in the ARMED red while it is doing something.
+- **Loading.** Every library in the folder loads once at startup, in file-name
+  order; the event log says which loaded and why any did not. One built for a
+  different version of the plugin interface is refused rather than loaded.
+  `FBP_PLUGIN_DIR=<folder>` loads from another folder instead, which is how a
+  plugin being worked on is run from its build folder.
+- **In C, too.** The macros are C++ convenience over a plain C interface; a
+  plugin in C exports two functions and calls the app through one table.
+
+A plugin runs inside the app, with the app's rights: anything in that folder is
+code you are choosing to run, and a crash in it is a crash of the ground
+station. The full reference is [plugins/README.md](plugins/README.md).
+
 ### Audio Cues
 1. Navigate to **SETTINGS** tab, **AUDIO** section
 2. **Tones** mutes everything; the volume slider is linear, and **TEST** plays
@@ -1575,6 +1636,7 @@ the serial handle, drains them.
 - **main.cpp**: GLFW/OpenGL event loop, the app log, and the per-frame snapshot of whichever vehicle is selected
 - **source/**: Support code that draws nothing
   - **settings.cpp**: JSON-based persistent configuration (tile server, themes, window state)
+  - **plugin_host.cpp**: The app's side of `plugins/fbp_plugin.h` — loads the shared libraries in the plugins folder, holds the buttons and video handlers they register, and implements the functions they call back through
   - **param_file.cpp**: `.params` reader/writer (Mission Planner / QGroundControl format)
   - **audio.cpp**: synthesised cue tones and accelerating progress ticks — lock-free voice pool mixed on the miniaudio callback
   - **layout_rules.hpp**: The screen layout as plain arithmetic, free of ImGui — sidebar widths in glyphs, the narrow cutoff, and the stacked or side-by-side split of MAP + VIDEO and of the SWARM map. **layout.hpp** feeds it the live window and the measured width of a glyph
@@ -1601,7 +1663,7 @@ the serial handle, drains them.
   - **others/**: Widgets that belong to no one screen area
     - **ui_kit.cpp**: The shared drawing kit — buttons, readout tiles, panel headers, tab headings, the popup frame and dialog style every panel draws with
     - **sidebar_themes.cpp**: The SETTINGS tab's panel — themes and colours, and the app's settings
-    - **plugin_rail.cpp**: Button column driving the user plugins in `plugins/`
+    - **plugin_rail.cpp**: Button column driving the loaded plugins
     - **mcp_approval.cpp**: The ASSISTANT REQUEST dialog an agent's action waits on
     - **file_dialog.cpp**: The app's file browser (over ImGuiFileDialog), for any panel that reads or writes a file
     - **splash_screen.cpp** / **crt_overlay.cpp**: The start-up splash; the optional CRT treatment (scanlines in the plates, darkened edges)
@@ -1615,9 +1677,8 @@ the serial handle, drains them.
 - **elements/**: The major screen divisions — topbar, left sidebar, right sidebar, centre view, SWARM view
 
 ### Plugins (`plugins/`)
-- **plugin_api.hpp**: What a plugin sees and how it registers — buttons, startup hooks, video-gesture handlers
-- **plugin_registry.cpp**: Registration lists, startup pass, and dispatch
-- **user_plugins.cpp**: Example slots, yours to edit — see [plugins/README.md](plugins/README.md)
+- **fbp_plugin.h**: Everything a plugin is built against — a C interface (plain structs and the table of functions the app hands over) with the `GCS_PLUGIN` macros as C++ convenience on top. Nothing here is compiled into the app
+- **example_plugins.cpp**: The example plugin, built as `examples.so` and copied into the user's plugins folder on first run — see [plugins/README.md](plugins/README.md)
 
 ### Shared code (`lib/`)
 Code that more than one part of the app needs and that belongs to none of them. It depends on nothing in `backend/` or `frontend/`, so either may include it; a helper used in only one place stays where it is used.
@@ -1660,7 +1721,7 @@ freebodyproblem/
 │   │   └── others/       # UI kit, theme editor, plugin rail, dialogs, splash
 │   └── elements/         # Major screen divisions: topbar, sidebars, centre view
 ├── lib/                  # Shared code used across backend and frontend: geo, MAV_RESULT, text, tile fetching
-├── plugins/              # User C++ functions bound to the button rail
+├── plugins/              # The plugin header and the example plugin; plugins load at runtime
 ├── adapter/              # freebodyproblem-mcp: stdio bridge for MCP hosts
 ├── scripts/              # Python code generators
 ├── third_party/          # Git submodules (imgui, mavlink)
@@ -1690,6 +1751,9 @@ Telemetry logs and video snapshots go to the save folder, in `tlogs` and `snapsh
 `$XDG_DATA_HOME`/`~/.local/share/freebodyproblem` on Linux, `~/Documents/freebodyproblem`
 on macOS and `Documents\freebodyproblem` on Windows, unless `save_dir` names another.
 Nothing clears that folder but you.
+
+Plugins are loaded from the `plugins` folder beside `settings.json`; the app creates it on
+first run and puts its example plugin there. See [plugins/README.md](https://github.com/lazy-iframe/freebodyproblem/blob/main/plugins/README.md).
 
 Settings contents:
 - **Active theme**: Selected color scheme
@@ -1742,6 +1806,7 @@ Example `settings.json`:
 - **One vehicle per link per sysid**: an aircraft reachable over two links at once appears as two entries rather than being recognised as one. Merging them wants a real identity to key on (the board UID) and is not done yet
 - **Display scaling on Windows and X11**: the UI is drawn in physical pixels there, so at 150% or 200% desktop scaling it comes out smaller than intended. Wayland and macOS hand the app scaled sizes and are not affected
 - **Plugin rail on short screens**: below about 900 px of height the rail's ten buttons do not fit and the rail scrolls
+- **Plugins send but do not receive**: a plugin can send any MAVLink message, but sees incoming data only as the telemetry in `GcsVehicle`; there is no per-message hook yet. Plugins load at startup only, with no reload while running, and the app's packaged example plugin is tested on Linux only
 
 ## Future Plans
 

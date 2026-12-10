@@ -233,8 +233,15 @@ public:
     void request_available_mode(uint8_t target_sysid, uint8_t target_compid,
                                 uint8_t mode_index);
 
+    // Send any message at all: its id and its payload as it goes on the wire.
+    // What plugins (plugins/fbp_plugin.h) reach the rest of MAVLink through;
+    // numbered, signed and logged like every other frame. `crc_extra` is the
+    // message's CRC seed, or negative to look it up, and false is a message
+    // this dialect does not define arriving without one.
+    bool send_message(uint32_t msgid, const uint8_t* payload, uint8_t len, int crc_extra = -1);
+
     // Send any MAV_CMD as a COMMAND_LONG. The named commands above cover what
-    // the GCS itself issues; this is the escape hatch plugins (plugins/) and
+    // the GCS itself issues; this is the escape hatch plugins and
     // payload-specific code use to reach commands the UI does not model.
     void command_long(uint8_t target_sysid, uint8_t target_compid, uint16_t cmd,
                       float p1 = 0.f, float p2 = 0.f, float p3 = 0.f,

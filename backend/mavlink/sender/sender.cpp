@@ -262,6 +262,30 @@ CmdFlashState MavlinkSender::query_flash(uint16_t cmd, float p1, float p2, float
     return query_flash(cmd);
 }
 
+bool MavlinkSender::send_message(uint32_t msgid, const uint8_t* payload, uint8_t len,
+                                 int crc_extra)
+{
+    const mavlink_msg_entry_t* entry = mavlink_get_msg_entry(msgid);
+    if (!entry && crc_extra < 0) return false;
+
+    // min_length is what a MAVLink 1 frame would be padded out to; this sender
+    // only ever frames MAVLink 2, where the payload goes as given.
+    mavlink_message_t msg{};
+    msg.msgid = msgid;
+    if (len) std::memcpy(_MAV_PAYLOAD_NON_CONST(&msg), payload, len);
+    {
+        std::lock_guard<std::mutex> _tx(tx_mtx_);
+        mavlink_finalize_message_buffer(&msg, gcs_sysid(), GCS_COMPID, &tx_status_,
+                                        entry ? entry->min_msg_len : len, len,
+                                        crc_extra >= 0 ? (uint8_t)crc_extra : entry->crc_extra);
+    }
+    uint8_t buf[MAVLINK_MAX_PACKET_LEN];
+    const uint16_t n = mavlink_msg_to_send_buffer(buf, &msg);
+    std::lock_guard<std::mutex> lk(mtx_);
+    queue_.emplace(buf, buf + n);
+    return true;
+}
+
 // ── Private helpers ───────────────────────────────────────────────────────────
 
 std::vector<uint8_t> MavlinkSender::pack_command_long(uint8_t tsys, uint8_t tcomp,

@@ -32,6 +32,14 @@ number is what the chip, the switcher rows and the symbols on the map all agree
 on. Numbers are freed when a vehicle goes, so a fleet of three reads 1, 2, 3
 rather than climbing all session.
 
+**Naming a vehicle.** In the **CONNECTION** tab's **VEHICLES** list, **NAME**
+gives an aircraft a name of your own — `alpha`, `bravo` — up to 16 letters,
+digits, spaces, dashes and underscores. The chip, the map label and the swarm
+card then read `(1) alpha` in place of the sysid, the switcher rows show both,
+and the vehicle's telemetry log carries the name in its file name. A name is
+remembered for that sysid on that connection, so it is there the next time the
+aircraft is heard; an empty name takes it away.
+
 Everything follows the selection: telemetry, parameters, mission, radio,
 sensors, the inspector and the map. Panel state does not — a calibration or a
 mission you were editing stays with the aircraft it belongs to and is waiting

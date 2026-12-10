@@ -18,7 +18,7 @@
 
 #pragma once
 #include "backend/mavlink/parser/parser.hpp"
-#include "plugins/plugin_api.hpp"
+#include "frontend/source/plugin_host.hpp"
 #include "frontend/source/mission_pick.hpp"
 #include "frontend/components/map/map_view.hpp"
 
@@ -58,6 +58,5 @@ void center_view_map_rect(float& x, float& y, float& w, float& h);
 // The context handed to plugins — vehicle, link and live camera state. Built
 // here because this is where the camera state lives, and shared so the rail's
 // buttons and the feed's click handlers see exactly the same picture.
-// `slot` is left at -1; the rail sets it per button.
 PluginContext center_view_plugin_context(const VehicleState& vs,
                                          MavlinkSender* sender);

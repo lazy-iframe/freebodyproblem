@@ -37,7 +37,7 @@
 #include "frontend/source/app_log.hpp"
 #include "lib/geo.hpp"
 #include "lib/text.hpp"
-#include "plugins/plugin_api.hpp"
+#include "frontend/source/plugin_host.hpp"
 
 using json = nlohmann::json;
 

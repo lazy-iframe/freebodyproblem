@@ -56,6 +56,13 @@ On macOS the executable is inside the bundle:
 Running straight out of the build tree works: fonts are located next to the
 executable, then in the installed prefix, then in the source tree.
 
+The build also makes the example plugin, `build/plugins/examples.so`, beside its
+source and `fbp_plugin.h`. The app copies that folder into your plugins folder
+the first time it runs and loads plugins from there afterwards, so to try a
+change to `plugins/example_plugins.cpp` straight from the build, point the app
+at it: `FBP_PLUGIN_DIR=build/plugins ./build/freebodyproblem`. See
+[Plugins](../../guides/plugins/).
+
 ### Build Options
 - **MAVLINK_DIALECT**: Default `ardupilotmega`. Supports all the dialects that MAVLink main repo does.
 - **MAVLINK_VERSION**: Default `2.0` (MAVLink 2.0 wire protocol)

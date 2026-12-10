@@ -59,6 +59,7 @@ the serial handle, drains them.
 - **main.cpp**: GLFW/OpenGL event loop, the app log, and the per-frame snapshot of whichever vehicle is selected
 - **source/**: Support code that draws nothing
   - **settings.cpp**: JSON-based persistent configuration (tile server, themes, window state)
+  - **plugin_host.cpp**: The app's side of `plugins/fbp_plugin.h` — loads the shared libraries in the plugins folder, holds the buttons and video handlers they register, and implements the functions they call back through
   - **param_file.cpp**: `.params` reader/writer (Mission Planner / QGroundControl format)
   - **audio.cpp**: synthesised cue tones and accelerating progress ticks — lock-free voice pool mixed on the miniaudio callback
   - **layout_rules.hpp**: The screen layout as plain arithmetic, free of ImGui — sidebar widths in glyphs, the narrow cutoff, and the stacked or side-by-side split of MAP + VIDEO and of the SWARM map. **layout.hpp** feeds it the live window and the measured width of a glyph
@@ -85,7 +86,7 @@ the serial handle, drains them.
   - **others/**: Widgets that belong to no one screen area
     - **ui_kit.cpp**: The shared drawing kit — buttons, readout tiles, panel headers, tab headings, the popup frame and dialog style every panel draws with
     - **sidebar_themes.cpp**: The SETTINGS tab's panel — themes and colours, and the app's settings
-    - **plugin_rail.cpp**: Button column driving the user plugins in `plugins/`
+    - **plugin_rail.cpp**: Button column driving the loaded plugins
     - **mcp_approval.cpp**: The ASSISTANT REQUEST dialog an agent's action waits on
     - **file_dialog.cpp**: The app's file browser (over ImGuiFileDialog), for any panel that reads or writes a file
     - **splash_screen.cpp** / **crt_overlay.cpp**: The start-up splash; the optional CRT treatment (scanlines in the plates, darkened edges)
@@ -99,9 +100,8 @@ the serial handle, drains them.
 - **elements/**: The major screen divisions — topbar, left sidebar, right sidebar, centre view, SWARM view
 
 ## Plugins (`plugins/`)
-- **plugin_api.hpp**: What a plugin sees and how it registers — buttons, startup hooks, video-gesture handlers
-- **plugin_registry.cpp**: Registration lists, startup pass, and dispatch
-- **user_plugins.cpp**: Example slots, yours to edit — see [plugins/README.md](https://github.com/lazy-iframe/freebodyproblem/blob/main/plugins/README.md)
+- **fbp_plugin.h**: Everything a plugin is built against — a C interface (plain structs and the table of functions the app hands over) with the `GCS_PLUGIN` macros as C++ convenience on top. Nothing here is compiled into the app
+- **example_plugins.cpp**: The example plugin, built as `examples.so` and copied into the user's plugins folder on first run — see [plugins/README.md](https://github.com/lazy-iframe/freebodyproblem/blob/main/plugins/README.md)
 
 ## Shared code (`lib/`)
 Code that more than one part of the app needs and that belongs to none of them. It depends on nothing in `backend/` or `frontend/`, so either may include it; a helper used in only one place stays where it is used.
@@ -144,7 +144,7 @@ freebodyproblem/
 │   │   └── others/       # UI kit, theme editor, plugin rail, dialogs, splash
 │   └── elements/         # Major screen divisions: topbar, sidebars, centre view
 ├── lib/                  # Shared code used across backend and frontend: geo, MAV_RESULT, text, tile fetching
-├── plugins/              # User C++ functions bound to the button rail
+├── plugins/              # The plugin header and the example plugin; plugins load at runtime
 ├── adapter/              # freebodyproblem-mcp: stdio bridge for MCP hosts
 ├── scripts/              # Python code generators
 ├── third_party/          # Git submodules (imgui, mavlink)

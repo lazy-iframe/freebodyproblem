@@ -13,6 +13,7 @@ description: What is not there yet, and what is coming.
 - **One vehicle per link per sysid**: an aircraft reachable over two links at once appears as two entries rather than being recognised as one. Merging them wants a real identity to key on (the board UID) and is not done yet
 - **Display scaling on Windows and X11**: the UI is drawn in physical pixels there, so at 150% or 200% desktop scaling it comes out smaller than intended. Wayland and macOS hand the app scaled sizes and are not affected
 - **Plugin rail on short screens**: below about 900 px of height the rail's ten buttons do not fit and the rail scrolls
+- **Plugins send but do not receive**: a plugin can send any MAVLink message, but sees incoming data only as the telemetry in `GcsVehicle`; there is no per-message hook yet. Plugins load at startup only, with no reload while running, and the app's packaged example plugin is tested on Linux only
 
 ## Future Plans
 

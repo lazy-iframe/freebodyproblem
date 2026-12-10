@@ -373,15 +373,6 @@ if(WIN32)
     target_compile_definitions(imguifiledialog PRIVATE NOMINMAX)
 endif()
 
-# User plugins — every .cpp in plugins/ is a set of buttons on the rail beside
-# the video. Globbed on purpose: a user adding a plugin should not have to edit
-# this file. CONFIGURE_DEPENDS makes the build re-glob when the folder changes,
-# so a new file is picked up by `cmake --build` without a manual re-configure.
-file(GLOB GCS_PLUGIN_SOURCES CONFIGURE_DEPENDS
-     "${CMAKE_CURRENT_SOURCE_DIR}/plugins/*.cpp")
-list(LENGTH GCS_PLUGIN_SOURCES GCS_PLUGIN_COUNT)
-message(STATUS "Plugins: ${GCS_PLUGIN_COUNT} source file(s) in plugins/")
-
 # The executable's own icon, for Explorer and the task bar. Compiled in as a
 # Windows resource; the window icon is set from the embedded PNGs on every
 # platform regardless.
@@ -418,10 +409,10 @@ if(APPLE)
 endif()
 
 add_executable(freebodyproblem MACOSX_BUNDLE
-    ${GCS_PLUGIN_SOURCES}
     ${GCS_WIN_RESOURCES}
     ${GCS_MAC_RESOURCES}
     frontend/components/others/plugin_rail.cpp
+    frontend/source/plugin_host.cpp
     frontend/components/others/mcp_approval.cpp
     lib/geo.cpp
     lib/mav_result.cpp
@@ -630,6 +621,33 @@ endif()
 # lean on purpose — no GUI, no video, and httplib's header alone rather than
 # the httplib::httplib target, which would drag OpenSSL in for a loopback-only
 # HTTP client.
+# ── Plugins ────────────────────────────────────────────────────────────────────
+#
+# Nothing of a plugin is compiled into the app: it loads shared libraries from
+# the plugins folder beside settings.json at startup (frontend/source/
+# plugin_host.cpp), and plugins/fbp_plugin.h is all one is built against. The
+# one built here is the example the app ships with. It lands in plugins/ beside
+# the executable together with its source and the header, which is the folder
+# the app copies into the user's plugins folder the first time it runs.
+add_library(fbp_example_plugin MODULE plugins/example_plugins.cpp)
+target_include_directories(fbp_example_plugin PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/plugins")
+set_target_properties(fbp_example_plugin PROPERTIES
+    PREFIX ""
+    OUTPUT_NAME "examples"
+    CXX_VISIBILITY_PRESET hidden
+    # The generator expression keeps multi-config generators from adding a
+    # Debug/ or Release/ folder of their own.
+    LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/plugins>")
+set(GCS_PLUGIN_KIT
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugins/fbp_plugin.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugins/example_plugins.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugins/README.md")
+add_custom_command(TARGET fbp_example_plugin POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${GCS_PLUGIN_KIT} "${CMAKE_BINARY_DIR}/plugins"
+    VERBATIM)
+add_dependencies(freebodyproblem fbp_example_plugin)
+target_link_libraries(freebodyproblem PRIVATE ${CMAKE_DL_LIBS})
+
 add_executable(freebodyproblem-mcp adapter/freebodyproblem_mcp.cpp)
 target_include_directories(freebodyproblem-mcp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${httplib_SOURCE_DIR})
 target_link_libraries(freebodyproblem-mcp PRIVATE nlohmann_json::nlohmann_json Threads::Threads)
@@ -666,6 +684,11 @@ else()
     install(TARGETS freebodyproblem freebodyproblem-mcp
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
+
+# The example plugin and what it takes to build another; see find_bundled_plugins()
+# in frontend/main.cpp.
+install(TARGETS fbp_example_plugin LIBRARY DESTINATION ${GCS_DATA_DIR}/plugins)
+install(FILES ${GCS_PLUGIN_KIT} DESTINATION ${GCS_DATA_DIR}/plugins)
 
 install(FILES
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/GeistMono-Regular.ttf"
