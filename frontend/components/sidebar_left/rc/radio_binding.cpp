@@ -151,11 +151,6 @@ void draw_binding(MavlinkSender* sender, const VehicleState* vs,
     }
     ImGui::PopID();
 
-    if (dialect != RcParamDialect::ArduPilot) return;
-
-    const RcFirmware fw = rc_firmware_for(vs && vs->has_heartbeat
-                                          ? vehicle_kind(*vs) : VehicleKind::Copter);
-
     // ── Flight-mode switch slots ─────────────────────────────────────────────
     //
     // Both stacks band the mode channel's travel into six positions and keep a
@@ -257,7 +252,9 @@ void draw_binding(MavlinkSender* sender, const VehicleState* vs,
             if (is_live) ImGui::TextColored(accent_col(), "%d \xe2\x97\x8f", slot.index);
             else         ImGui::TextDisabled("%d", slot.index);
             if (ImGui::IsItemHovered()) {
-                if (lo > 0)
+                if (mode_ch < 1)
+                    ImGui::SetTooltip("%s", slot.param);
+                else if (lo > 0)
                     ImGui::SetTooltip("%s \xe2\x80\x94 PWM %u to %u%s", slot.param,
                                       (unsigned)lo, (unsigned)hi,
                                       is_live ? "\n(switch is here now)" : "");
@@ -309,6 +306,13 @@ void draw_binding(MavlinkSender* sender, const VehicleState* vs,
         }
     }
     ImGui::PopID();
+
+    // PX4 has no per-channel aux-function parameter (RCn_OPTION); the nearest
+    // thing is a fixed set of RC_MAP_* switches, not a function picker.
+    if (dialect != RcParamDialect::ArduPilot) return;
+
+    const RcFirmware fw = rc_firmware_for(vs && vs->has_heartbeat
+                                          ? vehicle_kind(*vs) : VehicleKind::Copter);
 
     // ── Auxiliary function binding ───────────────────────────────────────────
     ImGui::PushID("aux");

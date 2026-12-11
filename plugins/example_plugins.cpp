@@ -108,7 +108,7 @@ GCS_PLUGIN(function3, "F3", "FUNCTION 3", "Point the gimbal nadir (-90 deg pitch
 
 // ── FUNCTION 4 ───────────────────────────────────────────────────────────────
 
-GCS_PLUGIN(function4, "F4", "whatever", "Unassigned \xe2\x80\x94 edit example_plugins.cpp")
+GCS_PLUGIN(function4, "F4", "FUNCTION 4", "Unassigned \xe2\x80\x94 edit example_plugins.cpp")
 {
     // ctx.vehicle carries this frame's telemetry: ctx.vehicle->alt_rel,
     // ->groundspeed, ->armed, ->mode, and so on. See GcsVehicle in fbp_plugin.h.
