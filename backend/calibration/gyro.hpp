@@ -19,6 +19,9 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+
+struct StatusText;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Gyroscope calibration — the GCS half of MAV_CMD_PREFLIGHT_CALIBRATION with
@@ -34,14 +37,28 @@
 // else means they were not — no prose to parse, and no wording that a firmware
 // release is free to change underneath this.
 //
+// That is ArduPilot. PX4 acknowledges the command the moment it takes it —
+// ACCEPTED before a single sample (Commander.cpp) — and reports the run in
+// STATUSTEXTs from then on (gyro_calibration.cpp):
+//
+//   [cal] calibration started: 2 gyro
+//   [cal] progress <N>
+//   motion, retrying..                    ← moved; it tries up to 21 times
+//   [cal] calibration done: gyro | failed: <why> | cancelled
+//
+// So on PX4 the ACK only says whether it started, and the text is the verdict.
+//
 // A run that is never answered is failed on a timeout rather than left
 // spinning. See kTimeoutSeconds.
 //
-// Holds no link and sends nothing — it is fed the ACK and a clock.
+// Holds no link and sends nothing — it is fed the ACK, STATUSTEXTs and a clock.
 // ─────────────────────────────────────────────────────────────────────────────
 
 class GyroCalibration {
 public:
+    // Whose routine is being followed. See the note above.
+    enum class Protocol { ArduPilot, PX4 };
+
     enum class Phase {
         Idle,       // nothing running
         Running,    // command sent, waiting for the vehicle's verdict
@@ -51,7 +68,9 @@ public:
 
     // How long to wait for the ACK before calling it failed. Generous: the
     // sampling itself is a few seconds on every stack seen, and the rest is
-    // slack for a slow or lossy link.
+    // slack for a slow or lossy link. On PX4 it is the longest silence allowed:
+    // every line the run sends restarts it, since a vehicle retrying after
+    // motion can go on for longer than this and is not stuck.
     static constexpr double kTimeoutSeconds = 30.0;
 
     // No ACK seen. Distinct from every MAV_RESULT, so result() can say
@@ -61,20 +80,33 @@ public:
     // A calibration was requested; `now` is any monotonic seconds clock, the
     // same one passed to tick(). The caller sends the command — this only
     // starts expecting the reply.
-    void begin(double now);
+    void begin(double now, Protocol protocol = Protocol::ArduPilot);
 
     // Abandon it locally. The caller decides whether to tell the vehicle.
     void cancel();
 
     // Feed the COMMAND_ACK for MAV_CMD_PREFLIGHT_CALIBRATION, `result` being
-    // its MAV_RESULT verbatim. Ignored unless a calibration is running.
+    // its MAV_RESULT verbatim. Ignored unless a calibration is running. On PX4
+    // only a refusal decides anything.
     void on_command_ack(uint8_t result, double now);
+
+    // Feed each new STATUSTEXT. Only PX4 reports through them; ignored unless
+    // a calibration is running.
+    void on_statustext(const StatusText& st, double now);
 
     // Call once a frame with the same clock as begin(). Fails a run that has
     // gone unanswered past the timeout; does nothing otherwise.
     void tick(double now);
 
-    Phase phase() const { return phase_; }
+    Phase    phase()    const { return phase_; }
+    Protocol protocol() const { return protocol_; }
+
+    // PX4's own percentage, or -1 until it has given one.
+    int percent() const { return percent_; }
+
+    // PX4's latest word that is worth showing while it runs ("motion,
+    // retrying.."); empty otherwise.
+    const std::string& message() const { return message_; }
 
     bool running() const { return phase_ == Phase::Running; }
 
@@ -82,7 +114,9 @@ public:
     uint8_t result() const { return result_; }
 
     // What result() means, for the panel to show: "accepted", "denied",
-    // "timed out", … Never null.
+    // "timed out", … On PX4, once the run has ended in text, the vehicle's
+    // reason — the error it gave before "calibration failed: gyro", which
+    // says more than that line does. Never null.
     const char* result_text() const;
 
     // Seconds since begin(), for a progress readout. 0 when not running.
@@ -91,7 +125,12 @@ public:
     }
 
 private:
-    Phase   phase_      = Phase::Idle;
-    uint8_t result_     = kNoResult;
-    double  started_at_ = 0.0;
+    Protocol    protocol_   = Protocol::ArduPilot;
+    Phase       phase_      = Phase::Idle;
+    uint8_t     result_     = kNoResult;
+    double      started_at_ = 0.0;
+    int         percent_    = -1;
+    bool        px4_started_ = false;   // its "calibration started: … gyro" seen
+    std::string message_;
+    std::string reason_;                // PX4: why it failed, in its words
 };

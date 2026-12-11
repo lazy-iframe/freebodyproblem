@@ -276,8 +276,18 @@ bool rc_aux_param(int channel_1based, RcParamDialect dialect,
 
 // ── Flight-mode switch slots ─────────────────────────────────────────────────
 
-const std::vector<RcModeSlot>& rc_mode_slots()
+const std::vector<RcModeSlot>& rc_mode_slots(RcParamDialect dialect)
 {
+    static const std::vector<RcModeSlot> kPx4Slots = {
+        { 1, "COM_FLTMODE1", 0, 0 },
+        { 2, "COM_FLTMODE2", 0, 0 },
+        { 3, "COM_FLTMODE3", 0, 0 },
+        { 4, "COM_FLTMODE4", 0, 0 },
+        { 5, "COM_FLTMODE5", 0, 0 },
+        { 6, "COM_FLTMODE6", 0, 0 },
+    };
+    if (dialect == RcParamDialect::PX4) return kPx4Slots;
+
     // ArduPilot's mode-switch bands, from RC_Channel's six-position read. They
     // are contiguous and the outer two are open-ended, so every pulse lands in
     // exactly one slot.
@@ -298,6 +308,74 @@ int rc_mode_slot_for_pwm(uint16_t pwm)
     for (const RcModeSlot& s : rc_mode_slots())
         if (pwm >= s.pwm_lo && pwm <= s.pwm_hi) return s.index;
     return 0;
+}
+
+int rc_mode_slot_px4(uint16_t pwm, const RcChannelScale& s)
+{
+    if (pwm == 0) return 0;   // no reading is not slot 1
+
+    // math::interpolateNXY(value, {min, trim, max}, {-1, 0, 1}): piecewise
+    // linear, held at the ends.
+    const float v = (float)pwm;
+    float x;
+    if (v <= s.min)        x = -1.f;
+    else if (v >= s.max)   x =  1.f;
+    else if (v <= s.trim)  x = (s.trim > s.min) ? (v - s.trim) / (s.trim - s.min) : 0.f;
+    else                   x = (s.max > s.trim) ? (v - s.trim) / (s.max - s.trim) : 0.f;
+    if (s.rev) x = -x;
+
+    // RCUpdate's mode-slot arithmetic, verbatim, truncated as its uint8 is.
+    constexpr int   num_slots = 6;
+    constexpr float half      = 1.f / num_slots;
+    constexpr float slot_min  = -1.f - 0.05f;
+    constexpr float slot_max  =  1.f + 0.05f;
+    int slot = (int)((((x - slot_min) * num_slots) + half) / (slot_max - slot_min) + half) + 1;
+    if (slot > num_slots) slot = num_slots;
+    if (slot < 1)         slot = 1;
+    return slot;
+}
+
+void rc_mode_slot_bands_px4(const RcChannelScale& s, uint16_t lo[6], uint16_t hi[6])
+{
+    for (int i = 0; i < 6; ++i) lo[i] = hi[i] = 0;
+    for (int p = 800; p <= 2200; ++p) {
+        const int k = rc_mode_slot_px4((uint16_t)p, s) - 1;
+        if (k < 0) continue;
+        if (lo[k] == 0) lo[k] = (uint16_t)p;
+        hi[k] = (uint16_t)p;
+    }
+}
+
+const std::vector<RcPx4ModeOption>& rc_px4_modes()
+{
+    // commander/module.yaml, COM_FLTMODE${i}, in its order.
+    static const std::vector<RcPx4ModeOption> kModes = {
+        {  -1, "Unassigned"      },
+        {   0, "Manual"          },
+        {   1, "Altitude"        },
+        {   2, "Position"        },
+        {   9, "Position Slow"   },
+        {   3, "Mission"         },
+        {   4, "Hold"            },
+        {  10, "Takeoff"         },
+        {  11, "Land"            },
+        {   5, "Return"          },
+        {   6, "Acro"            },
+        {   7, "Offboard"        },
+        {   8, "Stabilized"      },
+        {  12, "Follow Me"       },
+        {  13, "Precision Land"  },
+        {  16, "Altitude Cruise" },
+        { 100, "External Mode 1" },
+        { 101, "External Mode 2" },
+        { 102, "External Mode 3" },
+        { 103, "External Mode 4" },
+        { 104, "External Mode 5" },
+        { 105, "External Mode 6" },
+        { 106, "External Mode 7" },
+        { 107, "External Mode 8" },
+    };
+    return kModes;
 }
 
 const std::vector<RcModeOption>& rc_copter_modes()

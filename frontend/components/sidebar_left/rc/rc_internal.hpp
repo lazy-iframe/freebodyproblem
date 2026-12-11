@@ -64,6 +64,9 @@ struct RcTabState {
     RcChannels    detect_baseline;
     std::unordered_map<std::string, float> bind_edits;
     int           aux_channel     = 5;
+    // PX4: the vehicle has been put in RC calibration mode and must be let out
+    // of it when the run ends, however it ends. See begin_rc_calibration().
+    bool          px4_rc_mode     = false;
 };
 
 // The extended parameter protocol is opt-in. Neither ArduPilot nor PX4 answers

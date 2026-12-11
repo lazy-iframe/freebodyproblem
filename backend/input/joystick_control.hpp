@@ -96,7 +96,11 @@ struct JoyButtonBinding {
     uint8_t     mode_autopilot = 0;   // MAV_AUTOPILOT it was chosen on
     uint8_t     mode_type      = 0;   // MAV_TYPE it was chosen on
 
-    uint16_t aux_fn = 0;      // RCn_OPTION value
+    uint16_t aux_fn = 0;      // RCn_OPTION value, for ArduPilot
+    // Aux on PX4: a JoyPx4Action id. Kept beside aux_fn rather than in it: a
+    // profile follows the joystick between vehicles, and the two stacks number
+    // their functions independently, so one button can carry both.
+    uint16_t px4_fn = 0;
     uint8_t  servo  = 1;      // 1-based output
 
     // Aux: switch position, 0 LOW, 1 MID, 2 HIGH. Servo: PWM. Unused for a mode.
@@ -228,6 +232,37 @@ uint32_t joy_bound_button_mask(const JoystickProfile& p);
 // An aux function that can stop the motors or end the flight, for a warning where
 // it is assigned. A stray press on a button is far easier than on a guarded switch.
 bool joy_aux_is_critical(uint16_t aux_fn);
+
+// ── PX4 aux actions ──────────────────────────────────────────────────────────
+//
+// PX4 has no MAV_CMD_DO_AUX_FUNCTION and no numbered function table. What a
+// button does there is send one of the commands PX4 does handle, chosen here.
+// Each keeps the aux model of LOW / MID / HIGH positions, so a button's PRESS,
+// HOLD and TOGGLE and a virtual switch's positions work as they do on
+// ArduPilot; `pos` names what each position does, nullptr where it does
+// nothing.
+//
+// The ids are what a profile stores: never renumber one.
+struct JoyPx4Action {
+    uint16_t    id;
+    const char* label;
+    const char* pos[3];     // LOW, MID, HIGH
+    bool        critical;   // can stop the motors or end the flight
+};
+const std::vector<JoyPx4Action>& joy_px4_actions();
+const JoyPx4Action* joy_px4_action(uint16_t id);   // nullptr when unknown
+
+// The COMMAND_LONG `id` sends at `position` (0 LOW, 1 MID, 2 HIGH). `send` is
+// false for a position that does nothing.
+struct JoyPx4Command {
+    bool     send = false;
+    uint16_t command = 0;
+    float    p[7] = {};
+};
+JoyPx4Command joy_px4_command(uint16_t id, int position);
+
+// Whether a binding's aux action, on either stack, is a critical one.
+bool joy_binding_critical(const JoyButtonBinding& b);
 
 // ── RC override ──────────────────────────────────────────────────────────────
 

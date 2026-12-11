@@ -126,7 +126,7 @@ bool JoyButtonBinding::usable() const
     switch (action) {
     case JoyBtnAction::None:  return false;
     case JoyBtnAction::Mode:  return !mode_name.empty();
-    case JoyBtnAction::Aux:   return aux_fn != 0;
+    case JoyBtnAction::Aux:   return aux_fn != 0 || px4_fn != 0;
     case JoyBtnAction::Servo: return servo >= 1;
     }
     return false;
@@ -250,6 +250,103 @@ bool joy_aux_is_critical(uint16_t aux_fn)
     default:
         return false;
     }
+}
+
+// ── PX4 aux actions ──────────────────────────────────────────────────────────
+//
+// Each from PX4's own handling of the command (Commander.cpp unless noted).
+
+const std::vector<JoyPx4Action>& joy_px4_actions()
+{
+    static const std::vector<JoyPx4Action> kActions = {
+        {  1, "Arm / Disarm",             { "DISARM", nullptr, "ARM" },       true  },
+        {  2, "Kill motors (force disarm)", { nullptr, nullptr, "KILL" },     true  },
+        {  3, "Flight termination",       { nullptr, nullptr, "TERMINATE" },  true  },
+        {  4, "VTOL transition",          { "MULTICOPTER", nullptr, "FIXED-WING" }, false },
+        {  5, "Gripper",                  { "RELEASE", nullptr, "GRAB" },     false },
+        {  6, "Camera trigger",           { nullptr, nullptr, "SHOOT" },      false },
+        {  7, "Start mission",            { nullptr, nullptr, "START" },      false },
+        { 11, "Actuator Set 1",           { "-1", "0", "+1" },                false },
+        { 12, "Actuator Set 2",           { "-1", "0", "+1" },                false },
+        { 13, "Actuator Set 3",           { "-1", "0", "+1" },                false },
+        { 14, "Actuator Set 4",           { "-1", "0", "+1" },                false },
+        { 15, "Actuator Set 5",           { "-1", "0", "+1" },                false },
+        { 16, "Actuator Set 6",           { "-1", "0", "+1" },                false },
+    };
+    return kActions;
+}
+
+const JoyPx4Action* joy_px4_action(uint16_t id)
+{
+    for (const JoyPx4Action& a : joy_px4_actions())
+        if (a.id == id) return &a;
+    return nullptr;
+}
+
+JoyPx4Command joy_px4_command(uint16_t id, int position)
+{
+    JoyPx4Command c;
+    const JoyPx4Action* a = joy_px4_action(id);
+    if (!a || position < 0 || position > 2 || !a->pos[position]) return c;
+    c.send = true;
+
+    switch (id) {
+    case 1:   // MAV_CMD_COMPONENT_ARM_DISARM. Not forced: PX4 keeps its arming
+              // checks, and refuses a disarm in the air.
+        c.command = 400;
+        c.p[0]    = position == 2 ? 1.f : 0.f;
+        break;
+    case 2:   // The same, disarming with the magic number that skips the
+              // in-air check: motors stop wherever the vehicle is.
+        c.command = 400;
+        c.p[1]    = 21196.f;
+        break;
+    case 3:   // MAV_CMD_DO_FLIGHTTERMINATION; PX4 refuses it disarmed.
+        c.command = 185;
+        c.p[0]    = 1.f;
+        break;
+    case 4:   // MAV_CMD_DO_VTOL_TRANSITION (vtol_att_control): MAV_VTOL_STATE
+              // 3 multicopter, 4 fixed-wing.
+        c.command = 3000;
+        c.p[0]    = position == 2 ? 4.f : 3.f;
+        break;
+    case 5:   // MAV_CMD_DO_GRIPPER (payload_deliverer): instance 1,
+              // GRIPPER_ACTION 0 release, 1 grab.
+        c.command = 211;
+        c.p[0]    = 1.f;
+        c.p[1]    = position == 2 ? 1.f : 0.f;
+        break;
+    case 6:   // MAV_CMD_DO_DIGICAM_CONTROL (camera_trigger): param5 = 1 is one
+              // shot.
+        c.command = 203;
+        c.p[4]    = 1.f;
+        break;
+    case 7:   // MAV_CMD_MISSION_START (navigator), from the first item.
+        c.command = 300;
+        break;
+    default:
+        if (id >= 11 && id <= 16) {
+            // MAV_CMD_DO_SET_ACTUATOR (FunctionActuatorSet): params 1-6 drive
+            // the outputs set to "Peripheral via Actuator Set 1..6", -1..1;
+            // NaN leaves one alone; param7 = 0 is the first set.
+            c.command = 187;
+            for (int i = 0; i < 6; ++i) c.p[i] = std::nanf("");
+            c.p[id - 11] = position == 0 ? -1.f : position == 1 ? 0.f : 1.f;
+            c.p[6] = 0.f;
+        } else {
+            c.send = false;
+        }
+        break;
+    }
+    return c;
+}
+
+bool joy_binding_critical(const JoyButtonBinding& b)
+{
+    if (b.action != JoyBtnAction::Aux) return false;
+    if (joy_aux_is_critical(b.aux_fn)) return true;
+    const JoyPx4Action* a = joy_px4_action(b.px4_fn);
+    return a && a->critical;
 }
 
 uint16_t joy_axis_rc_value(const JoyAxisRange& r, uint16_t v, bool reversed, bool linear)

@@ -31,37 +31,15 @@ namespace sensors_tab {
 
 static void draw_position_checklist()
 {
-    const AccelCalPos now  = st().accel.requested();
-    const int         done = st().accel.confirmed_count();
-
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, bg_param_list());
-    ImGui::PushStyleColor(ImGuiCol_Border,  col_separator());
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, FRAME_BORDER_NORMAL);
-
-    const float h = accel_cal_pos_count() * ImGui::GetTextLineHeightWithSpacing() + 10.0f;
-    if (ImGui::BeginChild("##accel_steps", { -1.0f, h }, true, kNoScroll)) {
-        for (int i = 0; i < accel_cal_pos_count(); ++i) {
-            const AccelCalPos p    = accel_cal_pos_at(i);
-            const bool        is_now = (p == now);
-            // Positions are counted, not matched by name: the vehicle asks in
-            // its own order and is free to repeat one, so "everything before
-            // the count" is what has actually been answered.
-            const bool        past = (i < done);
-
-            if (is_now)     ImGui::TextColored(accent_col(), "\xe2\x96\xb6 %s", accel_cal_pos_label(p));
-            else if (past)  ImGui::TextColored(col_ok(),     "\xe2\x9c\x93 %s", accel_cal_pos_label(p));
-            else            ImGui::TextDisabled("  %s", accel_cal_pos_label(p));
-        }
-    }
-    ImGui::EndChild();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor(2);
+    SideState sides[6];
+    for (int i = 0; i < 6; ++i) sides[i] = st().accel.side(i);
+    draw_side_checklist("##accel_steps", sides);
 }
 
 // `armed` is passed in rather than read here because it blocks both
 // calibrations for the same reason: motors spinning under an airframe the
 // operator has been told to pick up, or to leave perfectly still.
-void draw_accel_section(MavlinkSender* sender, bool connected, bool armed,
+void draw_accel_section(MavlinkSender* sender, bool connected, bool armed, bool px4,
                                uint8_t tsys, uint8_t tcomp, const ParamMap* params)
 {
     ImGui::TextColored(accent_col(), "ACCELEROMETER");
@@ -79,16 +57,22 @@ void draw_accel_section(MavlinkSender* sender, bool connected, bool armed,
     switch (st().accel.phase()) {
 
     case AccelCalibration::Phase::Idle: {
-        ImGui::TextWrapped("Six-position calibration. The vehicle asks for each "
-                           "orientation in turn \xe2\x80\x94 hold it still in that "
-                           "position, then confirm.");
+        if (px4)
+            ImGui::TextWrapped("Six-position calibration. Place the vehicle on "
+                               "each side in any order and hold it still \xe2\x80\x94 "
+                               "the vehicle detects the side itself.");
+        else
+            ImGui::TextWrapped("Six-position calibration. The vehicle asks for each "
+                               "orientation in turn \xe2\x80\x94 hold it still in that "
+                               "position, then confirm.");
         ImGui::Spacing();
 
         ImGui::BeginDisabled(!connected || armed);
         if (ui_solid_button("CALIBRATE ACCELEROMETER", { -1.0f, 30.0f },
                             btn_write_base(), btn_write_hov())) {
             sender->calibrate_accelerometer(tsys, tcomp);
-            st().accel.begin();
+            st().accel.begin(px4 ? AccelCalibration::Protocol::PX4
+                                 : AccelCalibration::Protocol::ArduPilot);
             gcs_log("accel cal: requested six-position calibration");
         }
         ImGui::EndDisabled();
@@ -114,29 +98,42 @@ void draw_accel_section(MavlinkSender* sender, bool connected, bool armed,
 
         const AccelCalPos pos   = st().accel.requested();
         const char*       label = accel_cal_pos_label(pos);
-        const bool        ready = (st().accel.phase() == AccelCalibration::Phase::Waiting)
-                                  && label != nullptr;
 
-        // The button names the position it is confirming. A bare "OK" next to a
-        // wrapped instruction is exactly the control an operator presses
-        // without rereading which way round the airframe was supposed to be.
-        char confirm_lbl[64];
-        if (ready) snprintf(confirm_lbl, sizeof(confirm_lbl), "VEHICLE IS %s", label);
-        else       snprintf(confirm_lbl, sizeof(confirm_lbl), "WAITING\xe2\x80\xa6");
+        // PX4 has nothing to confirm: it takes each side as it comes to rest.
+        // So what it is doing is a line of text, as the verdict is, and not a
+        // button: a control that does nothing invites pressing it.
+        if (st().accel.protocol() == AccelCalibration::Protocol::PX4) {
+            if (st().accel.phase() == AccelCalibration::Phase::Starting)
+                ImGui::TextColored(accent_col(), "STARTING\xe2\x80\xa6");
+            else if (label)
+                ImGui::TextColored(accent_col(), "MEASURING %s \xe2\x80\x94 HOLD STILL", label);
+            else
+                ImGui::TextColored(accent_col(), "PLACE ON A REMAINING SIDE");
+        } else {
+            const bool        ready = (st().accel.phase() == AccelCalibration::Phase::Waiting)
+                                      && label != nullptr;
 
-        ImGui::BeginDisabled(!connected || !ready);
-        if (ready
-            ? ui_solid_button(confirm_lbl, { -1.0f, 32.0f },
-                              btn_write_base(), btn_write_hov())
-            : ui_grid_button(confirm_lbl, { -1.0f, 32.0f }))
-        {
-            const AccelCalPos sent = st().accel.confirm();
-            if (sent != AccelCalPos::None) {
-                sender->send_accelcal_vehicle_pos(tsys, tcomp, (uint32_t)sent);
-                gcs_log("accel cal: reported %s", accel_cal_pos_label(sent));
+            // The button names the position it is confirming. A bare "OK" next to a
+            // wrapped instruction is exactly the control an operator presses
+            // without rereading which way round the airframe was supposed to be.
+            char confirm_lbl[64];
+            if (ready) snprintf(confirm_lbl, sizeof(confirm_lbl), "VEHICLE IS %s", label);
+            else       snprintf(confirm_lbl, sizeof(confirm_lbl), "WAITING\xe2\x80\xa6");
+
+            ImGui::BeginDisabled(!connected || !ready);
+            if (ready
+                ? ui_solid_button(confirm_lbl, { -1.0f, 32.0f },
+                                  btn_write_base(), btn_write_hov())
+                : ui_grid_button(confirm_lbl, { -1.0f, 32.0f }))
+            {
+                const AccelCalPos sent = st().accel.confirm();
+                if (sent != AccelCalPos::None) {
+                    sender->send_accelcal_vehicle_pos(tsys, tcomp, (uint32_t)sent);
+                    gcs_log("accel cal: reported %s", accel_cal_pos_label(sent));
+                }
             }
+            ImGui::EndDisabled();
         }
-        ImGui::EndDisabled();
 
         ImGui::Spacing();
         if (ui_solid_button("CANCEL##accel", { -1.0f, 26.0f },
@@ -158,6 +155,18 @@ void draw_accel_section(MavlinkSender* sender, bool connected, bool armed,
         draw_vehicle_message("##accel_msg", st().accel.message(), col_ok());
         ImGui::Spacing();
         ImGui::TextColored(col_ok(), "CALIBRATION SUCCESSFUL");
+
+        // PX4 saves the new calibration and hands it to the sensors at once
+        // (param_notify_changes() at the end of its accelerometer routine), so
+        // there is no reboot to offer.
+        if (st().accel.protocol() == AccelCalibration::Protocol::PX4) {
+            ImGui::TextWrapped("The vehicle saved the new offsets and is "
+                               "already using them.");
+            ImGui::Spacing();
+            if (ui_grid_button("DONE##accel", { -1.0f, 28.0f }))
+                st().accel.cancel();
+            break;
+        }
         // Not advice, a requirement: ArduPilot writes the new offsets to
         // storage but goes on flying with the ones it booted with, so until it
         // restarts the calibration has changed nothing about how it flies.
@@ -205,7 +214,8 @@ void draw_accel_section(MavlinkSender* sender, bool connected, bool armed,
         if (ui_solid_button("RETRY##accel", { half, 28.0f },
                             btn_write_base(), btn_write_hov())) {
             sender->calibrate_accelerometer(tsys, tcomp);
-            st().accel.begin();
+            st().accel.begin(px4 ? AccelCalibration::Protocol::PX4
+                                 : AccelCalibration::Protocol::ArduPilot);
             gcs_log("accel cal: retrying");
         }
         ImGui::EndDisabled();

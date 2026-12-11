@@ -87,13 +87,18 @@ void draw_sensor_devices(const ParamMap* params, SensorKind kind,
                          const char* id, const char* noun);
 void draw_vehicle_message(const char* id, const std::string& msg, ImVec4 col);
 
+// The six orientations (accel_cal_pos_at() order), each pending, current or
+// done: the accelerometer's checklist, and the compass's on PX4.
+using SideState = AccelCalibration::Side;
+void draw_side_checklist(const char* id, const SideState (&sides)[6]);
+
 // coverage_sphere.cpp
 void draw_coverage_sphere(const uint8_t* mask, float height);
 
 // accel.cpp, gyro.cpp, mag.cpp: one section each
-void draw_accel_section(MavlinkSender* sender, bool connected, bool armed,
+void draw_accel_section(MavlinkSender* sender, bool connected, bool armed, bool px4,
                         uint8_t tsys, uint8_t tcomp, const ParamMap* params);
-void draw_gyro_section(MavlinkSender* sender, bool connected, bool armed,
+void draw_gyro_section(MavlinkSender* sender, bool connected, bool armed, bool px4,
                        uint8_t tsys, uint8_t tcomp, const ParamMap* params);
 void draw_mag_section(MavlinkSender* sender, bool connected, bool armed,
                       uint8_t tsys, uint8_t tcomp, const VehicleState* vs,

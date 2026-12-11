@@ -54,6 +54,17 @@ std::string joy_button_summary(const JoyButtonBinding& b)
         break;
     case JoyBtnAction::Aux: {
         const char* name = rc_aux_option_label(b.aux_fn);
+        // A button set up only for PX4 reads as its PX4 action. One set up for
+        // both keeps the ArduPilot name, which is the longer-standing one.
+        const JoyPx4Action* px4 = joy_px4_action(b.px4_fn);
+        if (!name && b.aux_fn == 0 && px4) {
+            const char* at = px4->pos[std::min<int>(b.on, 2)];
+            if (b.trigger == JoyBtnTrigger::Press)
+                snprintf(out, sizeof(out), "%s %s", px4->label, at ? at : "");
+            else
+                snprintf(out, sizeof(out), "%s%s", px4->label, trig);
+            break;
+        }
         if (b.trigger == JoyBtnTrigger::Press)
             snprintf(out, sizeof(out), "%s %s", name ? name : "Aux", POS[std::min<int>(b.on, 2)]);
         else
@@ -123,11 +134,70 @@ static bool joy_edit_mode(JoyButtonBinding& b, const VehicleState* vs, bool conn
     return changed;
 }
 
+// PX4's version of the aux editor: its own action list (joy_px4_actions()),
+// and positions named for what each does there rather than LOW / MID / HIGH.
+static bool joy_edit_px4_aux(JoyButtonBinding& b, bool switch_position)
+{
+    bool changed = false;
+    const JoyPx4Action* act = joy_px4_action(b.px4_fn);
+
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::BeginCombo("##joy_px4", act ? act->label : "Choose a PX4 action",
+                          ImGuiComboFlags_HeightLargest)) {
+        for (const JoyPx4Action& a : joy_px4_actions()) {
+            if (ImGui::Selectable(a.label, a.id == b.px4_fn)) {
+                b.px4_fn = a.id;
+                // Start on a position that does something: HIGH where the
+                // action has one, and LOW for OFF where it has that.
+                b.on  = a.pos[2] ? 2 : a.pos[1] ? 1 : 0;
+                b.off = a.pos[0] ? 0 : b.on;
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    act = joy_px4_action(b.px4_fn);
+    if (!act) return changed;
+
+    if (act->critical)
+        ImGui::TextColored(col_error(), "Can stop the motors in flight.");
+
+    if (!switch_position) changed |= joy_trigger_row(b);
+
+    // Only the positions this action has; the others would send nothing.
+    const auto pos_row = [&](const char* label, const char* id, uint16_t& pos) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label);
+        ImGui::SameLine(36.0f);
+        ImGui::SetNextItemWidth(-1.0f);
+        const int cur = std::min<int>(pos, 2);
+        if (ImGui::BeginCombo(id, act->pos[cur] ? act->pos[cur] : "nothing")) {
+            for (int p = 0; p < 3; ++p) {
+                if (!act->pos[p]) continue;
+                if (ImGui::Selectable(act->pos[p], cur == p)) {
+                    pos     = (uint16_t)p;
+                    changed = true;
+                }
+            }
+            ImGui::EndCombo();
+        }
+    };
+    pos_row(switch_position ? "SET" : "ON", "##joy_px4_on", b.on);
+    if (!switch_position && b.trigger != JoyBtnTrigger::Press)
+        pos_row("OFF", "##joy_px4_off", b.off);
+    return changed;
+}
+
 // `switch_position` is for a virtual channel's position, which has no press or
 // release of its own: it arrives, and sends one value.
 static bool joy_edit_aux(JoyButtonBinding& b, const VehicleState* vs, bool connected,
                          bool switch_position)
 {
+    // The list follows the vehicle the joystick is set up against. A profile
+    // keeps both choices, so a button set up for each stack works on each.
+    if (connected && vs->autopilot == MAV_AUTOPILOT_PX4)
+        return joy_edit_px4_aux(b, switch_position);
+
     const RcFirmware fw = rc_firmware_for(connected ? vehicle_kind(*vs) : VehicleKind::Copter);
     const Capability cap = firmware_profile(connected ? vs->autopilot
                                                       : MAV_AUTOPILOT_GENERIC).aux_functions();
@@ -181,8 +251,12 @@ static bool joy_edit_aux(JoyButtonBinding& b, const VehicleState* vs, bool conne
     return changed;
 }
 
-static bool joy_edit_servo(JoyButtonBinding& b, bool switch_position)
+static bool joy_edit_servo(JoyButtonBinding& b, const VehicleState* vs, bool connected,
+                           bool switch_position)
 {
+    if (connected && vs->autopilot == MAV_AUTOPILOT_PX4)
+        ImGui::TextColored(col_warning(), "PX4 ignores DO_SET_SERVO \xe2\x80\x94 use "
+                                          "AUX \xe2\x86\x92 Actuator Set.");
     bool changed = switch_position ? false : joy_trigger_row(b);
 
     const auto num_row = [&](const char* label, const char* id, int lo, int hi, int value,
@@ -212,7 +286,7 @@ void joy_edit_action(JoyButtonBinding& b, const VehicleState* vs, bool connected
     case JoyBtnAction::None:  break;
     case JoyBtnAction::Mode:  changed |= joy_edit_mode(b, vs, connected); break;
     case JoyBtnAction::Aux:   changed |= joy_edit_aux(b, vs, connected, switch_position); break;
-    case JoyBtnAction::Servo: changed |= joy_edit_servo(b, switch_position); break;
+    case JoyBtnAction::Servo: changed |= joy_edit_servo(b, vs, connected, switch_position); break;
     }
 }
 

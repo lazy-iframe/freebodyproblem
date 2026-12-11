@@ -158,14 +158,18 @@ void draw_binding(MavlinkSender* sender, const VehicleState* vs,
 
     // ── Flight-mode switch slots ─────────────────────────────────────────────
     //
-    // ArduPilot bands the mode channel's travel into six positions and keeps a
-    // mode number for each. Editing them here, beside the live channel bar that
+    // Both stacks band the mode channel's travel into six positions and keep a
+    // mode for each: ArduPilot's FLTMODE1..6 over fixed PWM bands, PX4's
+    // COM_FLTMODE1..6 over bands that follow the channel's calibration, in its
+    // own mode numbering. Editing them here, beside the live channel bar that
     // shows which band the switch is in, is the only place the two halves of
     // "what does this switch position do" are visible together.
     ImGui::PushID("fltmode");
     {
         ImGui::Spacing();
         ImGui::TextColored(accent_col(), "FLIGHT MODES");
+
+        const bool px4 = dialect == RcParamDialect::PX4;
 
         // Where the mode switch is sitting right now, so the row it selects can
         // be marked. Read through the live binding, not assumed to be channel 5.
@@ -177,29 +181,57 @@ void draw_binding(MavlinkSender* sender, const VehicleState* vs,
                 mode_ch = (int)staged_value(params, id, (float)b.default_ch);
             break;
         }
-        const uint16_t mode_pwm  = rc.at(mode_ch);
-        const int      live_slot = rc_mode_slot_for_pwm(mode_pwm);
+        const uint16_t mode_pwm = rc.at(mode_ch);
 
-        if (mode_pwm > 0)
+        // PX4 cuts the switch into slots after its own calibration of the
+        // channel, so the bands follow RCn_MIN/TRIM/MAX/REV rather than being
+        // fixed. Worked out from the vehicle's values, the same way it does.
+        RcChannelScale scale;
+        uint16_t       band_lo[6] = {}, band_hi[6] = {};
+        if (px4 && mode_ch >= 1) {
+            char id[24];
+            snprintf(id, sizeof(id), "RC%d_MIN", mode_ch);
+            scale.min  = staged_value(params, id, scale.min);
+            snprintf(id, sizeof(id), "RC%d_TRIM", mode_ch);
+            scale.trim = staged_value(params, id, scale.trim);
+            snprintf(id, sizeof(id), "RC%d_MAX", mode_ch);
+            scale.max  = staged_value(params, id, scale.max);
+            snprintf(id, sizeof(id), "RC%d_REV", mode_ch);
+            scale.rev  = staged_value(params, id, 1.0f) < 0.0f;
+            rc_mode_slot_bands_px4(scale, band_lo, band_hi);
+        }
+        const int live_slot = px4 ? rc_mode_slot_px4(mode_pwm, scale)
+                                  : rc_mode_slot_for_pwm(mode_pwm);
+
+        if (mode_ch < 1)
+            // PX4's RC_MAP_FLTMODE defaults to 0: no mode switch at all, and the
+            // slots below do nothing until a channel is bound above.
+            ImGui::TextColored(col_warning(), "No mode switch channel is set.");
+        else if (mode_pwm > 0)
             ImGui::TextDisabled("channel %d at %u \xc2\xb5s \xe2\x86\x92 position %d",
                                 mode_ch, (unsigned)mode_pwm, live_slot);
         else
             ImGui::TextDisabled("channel %d has no signal", mode_ch);
 
-        // The vehicle's own mode list where it publishes one — custom_mode
-        // numbering is per-frame, so a Plane's 3 is not a Copter's 3 and a
-        // hardcoded table is right only by luck. The Copter table is the
-        // fallback for firmware that predates AVAILABLE_MODES (#435).
-        struct ModeChoice { uint32_t mode; std::string label; };
+        // What each slot can be set to. PX4: its own COM_FLTMODE numbering,
+        // which is not the custom_mode AVAILABLE_MODES carries, so its table.
+        // Elsewhere the vehicle's own mode list where it publishes one —
+        // custom_mode numbering is per-frame, so a Plane's 3 is not a Copter's
+        // 3 and a hardcoded table is right only by luck. The Copter table is
+        // the fallback for firmware that predates AVAILABLE_MODES (#435).
+        struct ModeChoice { int32_t mode; std::string label; };
         std::vector<ModeChoice> choices;
-        if (vs && !vs->available_modes.empty()) {
+        if (px4) {
+            for (const RcPx4ModeOption& m : rc_px4_modes())
+                choices.push_back({ m.value, m.label });
+        } else if (vs && !vs->available_modes.empty()) {
             for (const FlightModeInfo& m : vs->available_modes) {
                 if (!m.user_selectable()) continue;
-                choices.push_back({ m.custom_mode, m.name });
+                choices.push_back({ (int32_t)m.custom_mode, m.name });
             }
         } else {
             for (const RcModeOption& m : rc_copter_modes())
-                choices.push_back({ m.custom_mode, m.label });
+                choices.push_back({ (int32_t)m.custom_mode, m.label });
         }
 
         const float row_w = ImGui::GetContentRegionAvail().x;
@@ -208,10 +240,15 @@ void draw_binding(MavlinkSender* sender, const VehicleState* vs,
         const float wr_w  = 60.0f;
         const float cmb_w = std::max(60.0f, row_w - lbl_w - num_w - wr_w - 12.0f);
 
-        for (const RcModeSlot& slot : rc_mode_slots()) {
+        for (const RcModeSlot& slot : rc_mode_slots(dialect)) {
             ImGui::PushID(slot.index);
 
-            float val = staged_value(params, slot.param, 0.0f);
+            // An unwritten PX4 slot is -1, unassigned; ArduPilot's floor is 0.
+            const float unset = px4 ? -1.0f : 0.0f;
+            float val = staged_value(params, slot.param, unset);
+
+            const uint16_t lo = px4 ? band_lo[slot.index - 1] : slot.pwm_lo;
+            const uint16_t hi = px4 ? band_hi[slot.index - 1] : slot.pwm_hi;
 
             // The position the switch is actually in, called out so the row you
             // are editing is the one you can feel under your thumb.
@@ -219,21 +256,25 @@ void draw_binding(MavlinkSender* sender, const VehicleState* vs,
             ImGui::AlignTextToFramePadding();
             if (is_live) ImGui::TextColored(accent_col(), "%d \xe2\x97\x8f", slot.index);
             else         ImGui::TextDisabled("%d", slot.index);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s \xe2\x80\x94 PWM %u to %u%s",
-                                  slot.param, (unsigned)slot.pwm_lo,
-                                  (unsigned)slot.pwm_hi,
-                                  is_live ? "\n(switch is here now)" : "");
+            if (ImGui::IsItemHovered()) {
+                if (lo > 0)
+                    ImGui::SetTooltip("%s \xe2\x80\x94 PWM %u to %u%s", slot.param,
+                                      (unsigned)lo, (unsigned)hi,
+                                      is_live ? "\n(switch is here now)" : "");
+                else
+                    ImGui::SetTooltip("%s \xe2\x80\x94 no pulse reaches this slot "
+                                      "with the channel's calibration", slot.param);
+            }
 
             const char* preview = "Unknown";
             for (const ModeChoice& c : choices)
-                if (c.mode == (uint32_t)val) { preview = c.label.c_str(); break; }
+                if (c.mode == (int32_t)val) { preview = c.label.c_str(); break; }
 
             ImGui::SameLine(lbl_w - 40.0f);
             ImGui::SetNextItemWidth(cmb_w);
             if (ImGui::BeginCombo("##mode", preview, ImGuiComboFlags_HeightLargest)) {
                 for (size_t c = 0; c < choices.size(); ++c) {
-                    const bool sel = (choices[c].mode == (uint32_t)val);
+                    const bool sel = (choices[c].mode == (int32_t)val);
                     // ##index keeps the ID unique when a vehicle reports two
                     // modes under the same name.
                     const std::string item =
@@ -254,7 +295,7 @@ void draw_binding(MavlinkSender* sender, const VehicleState* vs,
             ImGui::SetNextItemWidth(num_w);
             int mode_num = (int)val;
             if (ImGui::InputInt("##mode_num", &mode_num, 0, 0)) {
-                mode_num = std::max(0, mode_num);
+                mode_num = std::max((int)unset, mode_num);
                 st().bind_edits[slot.param] = (float)mode_num;
                 val = (float)mode_num;
             }

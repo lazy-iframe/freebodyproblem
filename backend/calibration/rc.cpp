@@ -222,6 +222,17 @@ std::vector<RcParamWrite> RcCalibration::params(RcParamDialect dialect) const
         out.push_back({ id, rev_val, REAL32 });
     }
 
+    // PX4 ignores RC input altogether while RC_CHAN_CNT is zero, its default
+    // (rc_update.cpp: "Must be non-zero for RC manual control input to be
+    // accepted"). It is the number of channels the receiver carries, so the
+    // highest channel that showed a signal — a gap below it is still a channel.
+    if (dialect == RcParamDialect::PX4) {
+        int highest = 0;
+        for (int i = 0; i < channel_count_; ++i)
+            if (channel_active(i)) highest = i + 1;
+        if (highest > 0) out.push_back({ "RC_CHAN_CNT", (float)highest, 6 });   // INT32
+    }
+
     return out;
 }
 

@@ -131,12 +131,36 @@ struct RcModeSlot {
 };
 
 // The six slots in order. Stable across calls.
-const std::vector<RcModeSlot>& rc_mode_slots();
+//
+// On PX4 the six slots are COM_FLTMODE1..6, and their bands are not fixed: PX4
+// scales the mode channel through its own calibration first (see
+// rc_mode_slot_px4), so pwm_lo / pwm_hi are 0 there and the caller works the
+// bands out with rc_mode_slot_bands_px4().
+const std::vector<RcModeSlot>& rc_mode_slots(RcParamDialect dialect = RcParamDialect::ArduPilot);
 
 // Which slot a mode-channel reading falls in, 1-6, or 0 when there is no
-// reading. The bands are contiguous and cover the whole range, so any plausible
-// pulse lands somewhere.
+// reading. ArduPilot's fixed bands. The bands are contiguous and cover the
+// whole range, so any plausible pulse lands somewhere.
 int rc_mode_slot_for_pwm(uint16_t pwm);
+
+// One channel's calibration as PX4 applies it: RCn_MIN, RCn_TRIM, RCn_MAX and
+// RCn_REV (< 0 is reversed).
+struct RcChannelScale {
+    float min  = 1000.f;
+    float trim = 1500.f;
+    float max  = 2000.f;
+    bool  rev  = false;
+};
+
+// PX4's slot for a mode-channel reading, 1-6, or 0 when there is no reading.
+// rc_update.cpp: the pulse is mapped piecewise through min/trim/max onto -1..1
+// (reversed if RCn_REV says so), then that range, padded by 0.05 at each end,
+// is cut into six equal slots.
+int rc_mode_slot_px4(uint16_t pwm, const RcChannelScale& scale);
+
+// The PWM span of each PX4 slot under `scale`, as [lo, hi] per slot (index 0 is
+// slot 1); lo = hi = 0 for a slot no pulse between 800 and 2200 reaches.
+void rc_mode_slot_bands_px4(const RcChannelScale& scale, uint16_t lo[6], uint16_t hi[6]);
 
 // Fallback mode numbers for a vehicle that does not publish AVAILABLE_MODES
 // (#435). Prefer the vehicle's own list wherever it has one: custom_mode
@@ -147,6 +171,15 @@ struct RcModeOption {
     const char* label;
 };
 const std::vector<RcModeOption>& rc_copter_modes();
+
+// What PX4's COM_FLTMODEn accepts: its own mode numbering (commander's
+// module.yaml), which is neither the custom_mode in its HEARTBEAT nor the
+// AVAILABLE_MODES index. -1 leaves the slot unassigned.
+struct RcPx4ModeOption {
+    int32_t     value;
+    const char* label;
+};
+const std::vector<RcPx4ModeOption>& rc_px4_modes();
 
 // ── Channel detection ────────────────────────────────────────────────────────
 //

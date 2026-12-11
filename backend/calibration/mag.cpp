@@ -56,8 +56,12 @@ bool status_is_failure(uint8_t s)
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────
 
-void MagCalibration::begin(uint32_t magcal_seq, double now)
+void MagCalibration::begin(uint32_t magcal_seq, double now, Protocol protocol)
 {
+    protocol_      = protocol;
+    sides_.reset();
+    px4_started_   = false;
+    reason_.clear();
     phase_         = Phase::Running;
     percent_       = 0;
     message_.clear();
@@ -76,6 +80,9 @@ void MagCalibration::begin(uint32_t magcal_seq, double now)
 
 void MagCalibration::cancel()
 {
+    sides_.reset();
+    px4_started_ = false;
+    reason_.clear();
     phase_      = Phase::Idle;
     percent_    = 0;
     message_.clear();
@@ -166,9 +173,84 @@ void MagCalibration::on_mag_cal(const VehicleState::MagCalCompass* slots, int co
 
 // ── PX4: STATUSTEXT ──────────────────────────────────────────────────────────
 
+void MagCalibration::on_px4_statustext(const char* text, double now)
+{
+    std::string_view body;
+    if (px4_cal_body(text, body)) {
+        const auto starts = [&](std::string_view p) { return body.substr(0, p.size()) == p; };
+
+        if (starts("calibration started:")) {
+            // Another sensor's run is not this one.
+            if (!text_icontains(body, "mag")) return;
+            px4_started_ = true;
+            last_word_   = now;
+            message_     = "Calibration started.";
+            return;
+        }
+        // Any other line of the run is as good as the start, should that one
+        // have been lost on the link: only one calibration runs at a time.
+        px4_started_ = true;
+        last_word_   = now;
+
+        if (starts("calibration done")) {
+            if (!text_icontains(body, "mag")) return;
+            sides_.complete();
+            phase_      = Phase::Succeeded;
+            percent_    = 100;
+            needs_save_ = false;   // PX4 stores it itself
+            message_    = std::string(body);
+            return;
+        }
+        if (starts("calibration failed") || starts("calibration cancelled")) {
+            // "calibration failed: mag" names the sensor, not the cause; the
+            // error that came before it is the better answer.
+            if (reason_.empty()) reason_ = std::string(body);
+            message_ = std::string(body);
+            fail(0, 255);
+            return;
+        }
+
+        const int pct = px4_cal_progress(body);
+        if (pct >= 0) percent_ = pct;
+
+        const bool about_sides = sides_.feed(body);
+        // The progress lines come several a second and say only the number
+        // above; the list is bookkeeping, and the line after it is the
+        // instruction. Everything else is worth showing as it stands.
+        if (pct >= 0 || (about_sides && starts("pending:"))) return;
+        message_ = std::string(body);
+        return;
+    }
+
+    // The lines PX4 sends about this run without the prefix: the reasons it
+    // gives up (mag_calibration.cpp). Only these, and only once the run has
+    // begun — the preflight checks say plenty meanwhile that is not about it.
+    if (!px4_started_) return;
+    const std::string_view t = text;
+    if (t.substr(0, 6) == "Failed" || t.substr(0, 5) == "ERROR" ||
+        t.substr(0, 5) == "Retry" || text_icontains(t, "no mags") ||
+        text_icontains(t, "save failed")) {
+        last_word_ = now;
+        reason_    = std::string(t);
+        message_   = reason_;
+    }
+}
+
 void MagCalibration::on_statustext(const StatusText& st, double now)
 {
     if (!running()) return;
+
+    // A PX4 compass run announcing itself settles which protocol this is,
+    // whatever the heartbeat suggested.
+    std::string_view body;
+    if (protocol_ != Protocol::PX4 && px4_cal_body(st.text, body) &&
+        body.substr(0, 20) == "calibration started:" && text_icontains(body, "mag"))
+        protocol_ = Protocol::PX4;
+
+    if (protocol_ == Protocol::PX4) {
+        on_px4_statustext(st.text, now);
+        return;
+    }
 
     const std::string t = text_lower(st.text);   // lower case, for number_after()
     if (t.empty()) return;
@@ -205,16 +287,17 @@ void MagCalibration::on_command_ack(uint8_t result, double now)
         return;
     }
 
-    // ACCEPTED. Two very different things wear this: ArduPilot acknowledging
-    // the request within a moment of it being sent, and PX4 announcing a
-    // finished calibration a minute later. The clock tells them apart, and on
-    // ArduPilot the real verdict arrives later as MAG_CAL_REPORT anyway.
+    // ACCEPTED. Never the verdict on the two stacks this knows: ArduPilot's
+    // arrives as MAG_CAL_REPORT, and PX4 accepts the moment it starts and
+    // gives its verdict in text.
+    if (protocol_ != Protocol::Other) return;
+
+    // Anything else: ACCEPTED within a moment of the command is a receipt,
+    // and much later a finished calibration. The clock tells them apart.
     if (now - started_at_ < kAckGraceSeconds) return;
 
     phase_   = Phase::Succeeded;
     percent_ = 100;
-    // PX4 stores what it calibrated; there is nothing left to force-save, and
-    // the command that would do it is ArduPilot's.
     needs_save_ = false;
 }
 
@@ -246,6 +329,7 @@ void MagCalibration::tick(double now)
 const char* MagCalibration::failure_text() const
 {
     if (timed_out_) return "no reply from the vehicle";
+    if (!reason_.empty()) return reason_.c_str();
 
     switch (cal_status_) {
     case MAG_CAL_FAILED:          return "the fit was not good enough";

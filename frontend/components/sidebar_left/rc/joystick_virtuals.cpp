@@ -195,6 +195,7 @@ void draw_joystick_virtuals(const VehicleState* vs, bool connected, bool editabl
                     const JoyButtonBinding& o = v.actions[p];
                     if (o.action != a) continue;
                     b.aux_fn = o.aux_fn;
+                    b.px4_fn = o.px4_fn;
                     b.servo  = o.servo;
                     break;
                 }

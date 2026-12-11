@@ -149,6 +149,19 @@ void draw_monitor(const RcChannels& rc,
     }
 }
 
+// PX4: give the vehicle its RC input back. Every way out of a run comes through
+// here — commit, discard, cancel — because a vehicle left in RC calibration
+// mode ignores the sticks and refuses to arm until it reboots.
+static void leave_px4_rc_mode(MavlinkSender* sender, bool connected,
+                              uint8_t tsys, uint8_t tcomp)
+{
+    if (!st().px4_rc_mode) return;
+    st().px4_rc_mode = false;
+    if (!connected) return;
+    sender->end_rc_calibration(tsys, tcomp);
+    gcs_log("rc calibration: RC input handed back to the vehicle");
+}
+
 void draw_calibration(MavlinkSender* sender, const VehicleState* vs,
                       const std::unordered_map<std::string, ParamEntry>* params,
                       const RcChannels& rc, RcParamDialect dialect,
@@ -162,8 +175,20 @@ void draw_calibration(MavlinkSender* sender, const VehicleState* vs,
     // the radio's calibration.
     const bool joy_overriding = joystick_live() &&
                                 joystick_live_target() == ui_bound_vehicle();
+    // PX4 refuses calibration mode while armed, and a sweep under a live
+    // vehicle is not something to start anyway.
+    const bool px4     = dialect == RcParamDialect::PX4;
+    const bool armed   = connected && vs && vs->armed;
     const bool can_calibrate = connected && rc.valid && rc.usable_count() > 0 &&
-                               !joy_overriding;
+                               !joy_overriding && !(px4 && armed);
+
+    // Said for the whole run, not just at the start: the sticks doing nothing
+    // is the first thing an operator notices, and the panel is why.
+    if (st().px4_rc_mode && st().cal.phase() != RcCalibration::Phase::Idle) {
+        ImGui::TextColored(col_warning(), "RC INPUT OFF ON THE VEHICLE");
+        ImGui::TextDisabled("Restored when this calibration ends.");
+        ImGui::Spacing();
+    }
 
     switch (st().cal.phase()) {
 
@@ -206,7 +231,16 @@ void draw_calibration(MavlinkSender* sender, const VehicleState* vs,
                 st().cal.set_throttle_channel((int)ch);
             }
 
-            gcs_log("rc calibration started");
+            // PX4 is told, so it stops acting on the sticks while they are
+            // swept end to end. It stays that way until the run ends.
+            if (px4) {
+                sender->begin_rc_calibration(tsys, tcomp);
+                st().px4_rc_mode = true;
+                gcs_log("rc calibration started \xe2\x80\x94 the vehicle ignores RC "
+                        "input until it ends");
+            } else {
+                gcs_log("rc calibration started");
+            }
         }
         ImGui::EndDisabled();
 
@@ -216,6 +250,8 @@ void draw_calibration(MavlinkSender* sender, const VehicleState* vs,
             ImGui::TextDisabled("Connect to a vehicle first.");
         else if (joy_overriding)
             ImGui::TextDisabled("Stop the joystick first.");
+        else if (px4 && armed)
+            ImGui::TextColored(col_error(), "Disarm before calibrating.");
         else if (!can_calibrate)
             ImGui::TextDisabled("No RC input to calibrate.");
         break;
@@ -247,6 +283,7 @@ void draw_calibration(MavlinkSender* sender, const VehicleState* vs,
         if (ui_grid_button("CANCEL##cal", { -1.0f, 26.0f })) {
             st().cal.cancel();
             gcs_log("rc calibration cancelled");
+            leave_px4_rc_mode(sender, connected, tsys, tcomp);
         }
         break;
     }
@@ -286,6 +323,7 @@ void draw_calibration(MavlinkSender* sender, const VehicleState* vs,
         if (ui_grid_button("CANCEL##cal", { -1.0f, 26.0f })) {
             st().cal.cancel();
             gcs_log("rc calibration cancelled");
+            leave_px4_rc_mode(sender, connected, tsys, tcomp);
         }
         break;
     }
@@ -387,6 +425,7 @@ void draw_calibration(MavlinkSender* sender, const VehicleState* vs,
                             btn_disconnect_base(), btn_disconnect_hov())) {
             st().cal.cancel();
             gcs_log("rc calibration discarded \xe2\x80\x94 vehicle untouched");
+            leave_px4_rc_mode(sender, connected, tsys, tcomp);
         }
 
         {
@@ -407,6 +446,9 @@ void draw_calibration(MavlinkSender* sender, const VehicleState* vs,
                         st().use_param_ext ? "PARAM_EXT_SET" : "PARAM_SET");
                 gcs_tone(GcsTone::Success);
                 st().cal.cancel();
+                // After the writes, in the same queue: the vehicle takes its
+                // sticks back with the new calibration already in place.
+                leave_px4_rc_mode(sender, connected, tsys, tcomp);
             }
         }
         break;

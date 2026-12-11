@@ -374,7 +374,7 @@ void MavlinkSender::enqueue_command_long(uint8_t tsys, uint8_t tcomp, uint16_t c
                           : cmd == 42424 ? "DO_START_MAG_CAL"
                           : cmd == 42425 ? "DO_ACCEPT_MAG_CAL"
                                          : "DO_CANCEL_MAG_CAL";
-        gcs_log("magcal tx: %s (%u) to %u/%u "
+        gcs_log("cal tx: %s (%u) to %u/%u "
                 "p1=%g p2=%g p3=%g p4=%g p5=%g p6=%g p7=%g",
                 which, (unsigned)cmd, (unsigned)tsys, (unsigned)tcomp,
                 (double)p1, (double)p2, (double)p3, (double)p4,

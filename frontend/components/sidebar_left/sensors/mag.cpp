@@ -78,6 +78,52 @@ static void start_mag_cal_for(MavlinkSender* sender, const VehicleState* vs,
 }
 
 
+// Which routine the panel follows, from the same heartbeat that chose the
+// command above.
+static MagCalibration::Protocol mag_protocol_for(const VehicleState* vs)
+{
+    if (vs && vs->autopilot == MAV_AUTOPILOT_ARDUPILOTMEGA) return MagCalibration::Protocol::ArduPilot;
+    if (vs && vs->autopilot == MAV_AUTOPILOT_PX4)           return MagCalibration::Protocol::PX4;
+    return MagCalibration::Protocol::Other;
+}
+
+// PX4's side-by-side run: where it is, as a line of text like the verdict's —
+// nothing here is the operator's to press — then the vehicle's own words and
+// the six sides.
+static void draw_px4_mag_progress()
+{
+    const MagCalibration& mag   = st().mag;
+    const AccelCalPos     side  = mag.sides().current();
+    const char*           label = accel_cal_pos_label(side);
+
+    if (!mag.px4_started()) {
+        ImGui::TextColored(accent_col(), "STARTING\xe2\x80\xa6");
+    } else if (label && mag.sides().rotating()) {
+        ImGui::TextColored(accent_col(), "ROTATING %s", label);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui_col_label());
+        ImGui::TextWrapped("Keep it on this side and turn it slowly about the "
+                           "vertical axis until the side is ticked.");
+        ImGui::PopStyleColor();
+    } else if (label) {
+        ImGui::TextColored(accent_col(), "%s DETECTED \xe2\x80\x94 HOLD STILL", label);
+    } else {
+        ImGui::TextColored(accent_col(), "PLACE ON A REMAINING SIDE");
+    }
+
+    ImGui::Spacing();
+    draw_vehicle_message("##mag_msg", mag.message(), accent_col());
+    ImGui::Spacing();
+
+    SideState sides[6];
+    for (int i = 0; i < 6; ++i) {
+        const AccelCalPos p = accel_cal_pos_at(i);
+        sides[i] = p == side             ? SideState::Current
+                 : mag.sides().done(p)   ? SideState::Done
+                                         : SideState::Pending;
+    }
+    draw_side_checklist("##mag_sides", sides);
+}
+
 void draw_mag_section(MavlinkSender* sender, bool connected, bool armed,
                              uint8_t tsys, uint8_t tcomp, const VehicleState* vs,
                              const ParamMap* params)
@@ -107,18 +153,24 @@ void draw_mag_section(MavlinkSender* sender, bool connected, bool armed,
     switch (st().mag.phase()) {
 
     case MagCalibration::Phase::Idle: {
-        ImGui::TextWrapped("Rotate the vehicle slowly through every "
-                           "orientation \xe2\x80\x94 nose down and up, both "
-                           "sides, level and inverted \xe2\x80\x94 turning it "
-                           "about each axis until the vehicle says it has "
-                           "enough. Keep clear of metal, magnets and wiring.");
+        if (mag_protocol_for(vs) == MagCalibration::Protocol::PX4)
+            ImGui::TextWrapped("Six sides, in any order. Rest the vehicle on a "
+                               "side until it is detected, then turn it slowly "
+                               "about the vertical axis until that side is "
+                               "done. Keep clear of metal, magnets and wiring.");
+        else
+            ImGui::TextWrapped("Rotate the vehicle slowly through every "
+                               "orientation \xe2\x80\x94 nose down and up, both "
+                               "sides, level and inverted \xe2\x80\x94 turning it "
+                               "about each axis until the vehicle says it has "
+                               "enough. Keep clear of metal, magnets and wiring.");
         ImGui::Spacing();
 
         ImGui::BeginDisabled(!connected || armed);
         if (ui_solid_button("CALIBRATE MAGNETOMETER", { -1.0f, 30.0f },
                             btn_write_base(), btn_write_hov())) {
             start_mag_cal_for(sender, vs, tsys, tcomp);
-            st().mag.begin(vs ? vs->magcal_seq : 0, ImGui::GetTime());
+            st().mag.begin(vs ? vs->magcal_seq : 0, ImGui::GetTime(), mag_protocol_for(vs));
         }
         ImGui::EndDisabled();
 
@@ -134,26 +186,36 @@ void draw_mag_section(MavlinkSender* sender, bool connected, bool armed,
         snprintf(prog, sizeof(prog), "%d %%", pct);
         ui_progress_bar(prog, pct / 100.0f, 12.0f);
 
-        // ArduPilot only. PX4 sends no mask, and there the percentage and the
-        // vehicle's own words are the whole of what the panel knows.
-        if (const uint8_t* covered = st().mag.completion_mask()) {
-            ImGui::Spacing();
-            draw_coverage_sphere(covered, 190.0f);
-        }
+        const bool px4 = st().mag.protocol() == MagCalibration::Protocol::PX4;
 
         ImGui::Spacing();
-        draw_vehicle_message("##mag_msg", st().mag.message(), accent_col());
-        ImGui::Spacing();
-        ImGui::TextColored(col_warning(), "KEEP ROTATING");
+        if (px4) {
+            draw_px4_mag_progress();
+        } else {
+            // ArduPilot only. PX4 sends no mask; it reports sides instead.
+            if (const uint8_t* covered = st().mag.completion_mask()) {
+                draw_coverage_sphere(covered, 190.0f);
+                ImGui::Spacing();
+            }
+
+            draw_vehicle_message("##mag_msg", st().mag.message(), accent_col());
+            ImGui::Spacing();
+            ImGui::TextColored(col_warning(), "KEEP ROTATING");
+        }
 
         ImGui::Spacing();
         if (ui_solid_button("CANCEL##mag", { -1.0f, 26.0f },
                             btn_disconnect_base(), btn_disconnect_hov())) {
-            // DO_CANCEL_MAG_CAL, not the all-zero PREFLIGHT_CALIBRATION the
-            // other two cancel with: ArduPilot reads that one as cancelling the
-            // accelerometer routine and would leave this running. PX4 ignores
-            // it, and its calibration ends on its own timeout.
-            if (connected) sender->cancel_mag_cal(tsys, tcomp);
+            // DO_CANCEL_MAG_CAL on ArduPilot, not the all-zero
+            // PREFLIGHT_CALIBRATION the other two cancel with: ArduPilot reads
+            // that one as cancelling the accelerometer routine and would leave
+            // this running. PX4 is the other way round — it has no
+            // DO_CANCEL_MAG_CAL, and the all-zero command is the one its
+            // calibration listens for (calibrate_cancel_check()).
+            if (connected) {
+                if (px4) sender->cancel_calibration(tsys, tcomp);
+                else     sender->cancel_mag_cal(tsys, tcomp);
+            }
             st().mag.cancel();
             gcs_log("compass cal: cancelled");
         }
@@ -162,6 +224,18 @@ void draw_mag_section(MavlinkSender* sender, bool connected, bool armed,
 
     case MagCalibration::Phase::Succeeded: {
         ImGui::TextColored(col_ok(), "CALIBRATION SUCCESSFUL");
+
+        // PX4 saves the offsets and hands them to the sensors at once
+        // (param_notify_changes() at the end of its compass routine): nothing
+        // to accept and no reboot to offer.
+        if (st().mag.protocol() == MagCalibration::Protocol::PX4) {
+            ImGui::TextWrapped("The vehicle saved the new offsets and is "
+                               "already using them.");
+            ImGui::Spacing();
+            if (ui_grid_button("DONE##mag", { -1.0f, 28.0f }))
+                st().mag.cancel();
+            break;
+        }
         if (st().mag.worst_fitness() >= 0.0f)
             ImGui::TextDisabled("Worst fit: %.1f mGauss", st().mag.worst_fitness());
 
@@ -242,7 +316,7 @@ void draw_mag_section(MavlinkSender* sender, bool connected, bool armed,
         if (ui_solid_button("RETRY##mag", { half, 28.0f },
                             btn_write_base(), btn_write_hov())) {
             start_mag_cal_for(sender, vs, tsys, tcomp);
-            st().mag.begin(vs ? vs->magcal_seq : 0, ImGui::GetTime());
+            st().mag.begin(vs ? vs->magcal_seq : 0, ImGui::GetTime(), mag_protocol_for(vs));
         }
         ImGui::EndDisabled();
         ImGui::SameLine(0, 4);

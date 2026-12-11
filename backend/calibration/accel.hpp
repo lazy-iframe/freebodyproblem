@@ -20,7 +20,10 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
+#include "backend/calibration/positions.hpp"
+#include "backend/calibration/px4_sides.hpp"
 #include "backend/mavlink/parser/parser.hpp"   // StatusText
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -45,47 +48,55 @@
 //
 // Holds no link and sends nothing — it is fed messages and reports what the
 // caller should transmit.
+//
+// PX4 runs the same six positions differently (commander's
+// calibration_routines.cpp). Nothing is confirmed: the vehicle watches its own
+// accelerometers, takes whichever pending side it comes to rest on, and says
+// so in STATUSTEXTs that all begin "[cal] ". It does not use
+// ACCELCAL_VEHICLE_POS at all, so on PX4 the text is the whole protocol:
+//
+//   [cal] calibration started: 2 accel
+//   [cal] pending: back front left right up down     ← sides still to do
+//   [cal] down orientation detected                  ← measuring this one
+//   [cal] down side done, rotate to a different side
+//   [cal] calibration done: accel | failed: <why> | cancelled
+//
+// Its sides are named for the face pointing down: "down" is level, "up" is
+// upside down, "front" nose down, "back" tail down (nose up).
 // ─────────────────────────────────────────────────────────────────────────────
 
-// ACCELCAL_VEHICLE_POS, with the two out-of-band results folded in.
-enum class AccelCalPos : uint32_t {
-    None     = 0,
-    Level    = 1,
-    Left     = 2,
-    Right    = 3,
-    NoseDown = 4,
-    NoseUp   = 5,
-    Back     = 6,
-    Success  = 16777215,
-    Failed   = 16777216,
-};
-
-// "LEVEL", "LEFT SIDE", … — a short label for a button, not the vehicle's own
-// sentence. Returns nullptr for None and for the two result values.
-const char* accel_cal_pos_label(AccelCalPos pos);
-
-// The six orientations in the order ArduPilot asks for them, for a progress
-// readout that can show what is still to come.
-int         accel_cal_pos_count();
-AccelCalPos accel_cal_pos_at(int index);          // 0-based; None if out of range
 
 class AccelCalibration {
 public:
+    // Whose six-position routine is being followed. See the note above.
+    enum class Protocol { ArduPilot, PX4 };
+
+    // One position as the checklist shows it.
+    enum class Side { Pending, Current, Done };
+
     enum class Phase {
         Idle,        // nothing running
         Starting,    // command sent, waiting for the vehicle's first request
-        Waiting,     // the vehicle has asked for a position; move the airframe
+        Waiting,     // the vehicle has asked for a position; move the airframe.
+                     // PX4: waiting for it to come to rest on a pending side
         Confirming,  // position reported, waiting for the vehicle to move on
+                     // (ArduPilot only)
         Succeeded,
         Failed,
     };
 
     // A calibration was requested. The caller sends the command; this only
     // starts expecting the traffic that follows.
-    void begin();
+    void begin(Protocol protocol = Protocol::ArduPilot);
 
     // Abandon it locally. The caller decides whether to tell the vehicle.
     void cancel();
+
+    // Feed the COMMAND_ACK for PREFLIGHT_CALIBRATION (MAV_RESULT). Only the
+    // answer to the start matters: a refusal there — armed, or another
+    // calibration already running — means no run is coming, and waiting for
+    // one would leave the panel saying "waiting" for good.
+    void on_command_ack(uint8_t result);
 
     // Feed MAV_CMD_ACCELCAL_VEHICLE_POS as it arrives, param1 verbatim.
     // Ignored unless a calibration is running.
@@ -102,15 +113,22 @@ public:
     AccelCalPos confirm();
 
     Phase       phase()     const { return phase_; }
+    Protocol    protocol()  const { return protocol_; }
+    // ArduPilot: the position asked for. PX4: the side being measured, None
+    // between sides.
     AccelCalPos requested() const { return requested_; }
+
+    // Where the index-th position of accel_cal_pos_at() stands.
+    Side side(int index) const;
 
     // The vehicle's own words for the current step, empty until it has spoken.
     // Shown verbatim: it is the vehicle that knows what it wants, and
     // paraphrasing it here would only add a second thing to keep in step.
     const std::string& message() const { return message_; }
 
-    // Positions confirmed so far, 0-6.
-    int confirmed_count() const { return confirmed_; }
+    // Positions confirmed so far, 0-6. On PX4, the sides the vehicle has
+    // finished, in whatever order it took them.
+    int confirmed_count() const;
 
     bool running() const { return phase_ == Phase::Starting ||
                                   phase_ == Phase::Waiting  ||
@@ -122,11 +140,14 @@ public:
     static AccelCalPos parse_statustext(const char* text);
 
 private:
+    Protocol    protocol_  = Protocol::ArduPilot;
     Phase       phase_     = Phase::Idle;
     AccelCalPos requested_ = AccelCalPos::None;
     AccelCalPos last_done_ = AccelCalPos::None;
     std::string message_;
     int         confirmed_ = 0;
+    Px4SideTracker sides_;          // PX4 only
 
     void set_requested(AccelCalPos pos);
+    void on_px4_statustext(std::string_view body);
 };

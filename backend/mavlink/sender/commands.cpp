@@ -285,6 +285,16 @@ void MavlinkSender::cancel_calibration(uint8_t tsys, uint8_t tcomp)
     preflight_calibration(tsys, tcomp);   // every parameter zero
 }
 
+void MavlinkSender::begin_rc_calibration(uint8_t tsys, uint8_t tcomp)
+{
+    preflight_calibration(tsys, tcomp, 0.f, 0.f, 0.f, 1.f);   // param4 = 1
+}
+
+void MavlinkSender::end_rc_calibration(uint8_t tsys, uint8_t tcomp)
+{
+    preflight_calibration(tsys, tcomp);   // param4 = 0, and every other zero
+}
+
 void MavlinkSender::send_accelcal_vehicle_pos(uint8_t tsys, uint8_t tcomp,
                                               uint32_t position)
 {

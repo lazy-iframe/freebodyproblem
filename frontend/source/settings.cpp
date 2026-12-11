@@ -208,6 +208,7 @@ static void joy_binding_from_json(const json& jb, JoyButtonBinding& b)
     b.mode_autopilot = (uint8_t) num("mode_autopilot", 0, 255, 0);
     b.mode_type      = (uint8_t) num("mode_type",      0, 255, 0);
     b.aux_fn = (uint16_t)num("aux_fn", 0, 65535, 0);
+    b.px4_fn = (uint16_t)num("px4_fn", 0, 65535, 0);
     b.servo  = (uint8_t) num("servo",  1, 16,    1);
     b.on     = (uint16_t)num("on",     0, 2200,  0);
     b.off    = (uint16_t)num("off",    0, 2200,  0);
@@ -239,6 +240,7 @@ static json joy_binding_to_json(const JoyButtonBinding& b)
              { "mode_autopilot", b.mode_autopilot },
              { "mode_type",      b.mode_type },
              { "aux_fn",         b.aux_fn },
+             { "px4_fn",         b.px4_fn },
              { "servo",          b.servo },
              { "on",             b.on },
              { "off",            b.off } };

@@ -437,6 +437,7 @@ add_executable(freebodyproblem MACOSX_BUNDLE
     backend/calibration/rc.cpp
     backend/input/joystick_control.cpp
     backend/calibration/accel.cpp
+    backend/calibration/px4_sides.cpp
     backend/calibration/gyro.cpp
     backend/calibration/mag.cpp
     backend/vehicle/sensor_inventory.cpp

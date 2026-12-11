@@ -88,6 +88,7 @@ void sensors_tab_pump(const VehicleState* vs, const std::vector<StatusText>& tex
         const size_t   start = (fresh >= have) ? 0 : have - (size_t)fresh;
         for (size_t i = start; i < have; ++i) {
             st().accel.on_statustext(texts[i]);
+            st().gyro.on_statustext(texts[i], now);
             st().mag.on_statustext(texts[i], now);
         }
         st().consumed_statustexts = total;
@@ -99,11 +100,12 @@ void sensors_tab_pump(const VehicleState* vs, const std::vector<StatusText>& tex
     }
 
     // The ACK for PREFLIGHT_CALIBRATION — the gyro's verdict, and on PX4 the
-    // compass's too, so it goes to both and whichever is not running ignores
-    // it. Watched by sequence rather than by value: two runs can end the same
+    // compass's too, so it goes to all three and whichever is not running
+    // ignores it; the accelerometer only heeds a refusal to start. Watched by sequence rather than by value: two runs can end the same
     // way, and the second would otherwise look like silence.
     if (vs->calib_ack_seq != st().seen_calib_ack_seq) {
         st().seen_calib_ack_seq = vs->calib_ack_seq;
+        st().accel.on_command_ack(vs->calib_ack_result);
         st().gyro.on_command_ack(vs->calib_ack_result, now);
         st().mag.on_command_ack(vs->calib_ack_result, now);
     }
@@ -196,7 +198,9 @@ void draw_tab_sensors(MavlinkSender* sender, const VehicleState* vs,
     const bool mag_busy   = st().mag.running();
 
     ImGui::BeginDisabled(gyro_busy || mag_busy);
-    draw_accel_section(sender, connected, armed, tsys, tcomp, params);
+    const bool px4 = connected && vs->autopilot == MAV_AUTOPILOT_PX4;
+
+    draw_accel_section(sender, connected, armed, px4, tsys, tcomp, params);
     ImGui::EndDisabled();
 
     ImGui::Spacing();
@@ -204,7 +208,7 @@ void draw_tab_sensors(MavlinkSender* sender, const VehicleState* vs,
     ImGui::Spacing();
 
     ImGui::BeginDisabled(accel_busy || mag_busy);
-    draw_gyro_section(sender, connected, armed, tsys, tcomp, params);
+    draw_gyro_section(sender, connected, armed, px4, tsys, tcomp, params);
     ImGui::EndDisabled();
 
     ImGui::Spacing();

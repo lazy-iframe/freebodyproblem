@@ -690,6 +690,8 @@ int main()
         0x0020, 0x00FF,   // basic Latin + Latin-1 supplement (°, ·, ×)
         0x2010, 0x2027,   // dashes, quotes, ellipsis
         0x2190, 0x2199,   // arrows
+        0x2264, 0x2265,   // ≤ ≥ (parameter ranges, fence ceiling)
+        0x25A0, 0x25FF,   // geometric shapes (● ▶); a face without one shows "?"
         0,
     };
     ImFontAtlas* atlas = ImGui::GetIO().Fonts;

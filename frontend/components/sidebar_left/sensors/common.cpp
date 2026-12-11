@@ -83,6 +83,55 @@ void draw_sensor_devices(const ParamMap* params, SensorKind kind,
 // The vehicle's own sentence, boxed. Shown verbatim rather than paraphrased —
 // it is the vehicle that knows what it wants, and a GCS that rewrote the
 // instruction would have one more thing to keep in step with firmware.
+void draw_side_checklist(const char* id, const SideState (&sides)[6])
+{
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, bg_param_list());
+    ImGui::PushStyleColor(ImGuiCol_Border,  col_separator());
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, FRAME_BORDER_NORMAL);
+
+    const float h = accel_cal_pos_count() * ImGui::GetTextLineHeightWithSpacing() + 10.0f;
+    if (ImGui::BeginChild(id, { -1.0f, h }, true, kNoScroll)) {
+        // The markers are drawn, not typed: none of the bundled faces has a
+        // check mark, and Roboto has no triangle either, so as text both came
+        // out as "?".
+        const float em = ImGui::GetFontSize();
+        for (int i = 0; i < accel_cal_pos_count() && i < 6; ++i) {
+            const char* label = accel_cal_pos_label(accel_cal_pos_at(i));
+            const ImVec2 at   = ImGui::GetCursorScreenPos();
+            ImDrawList*  dl   = ImGui::GetWindowDrawList();
+
+            switch (sides[i]) {
+            case SideState::Current: {
+                const ImU32 c = ui_col(accent_col());
+                dl->AddTriangleFilled({ at.x + em * 0.20f, at.y + em * 0.20f },
+                                      { at.x + em * 0.20f, at.y + em * 0.80f },
+                                      { at.x + em * 0.75f, at.y + em * 0.50f }, c);
+                break;
+            }
+            case SideState::Done: {
+                const ImU32  c = ui_col(col_ok());
+                const ImVec2 pts[3] = { { at.x + em * 0.15f, at.y + em * 0.52f },
+                                        { at.x + em * 0.38f, at.y + em * 0.75f },
+                                        { at.x + em * 0.82f, at.y + em * 0.25f } };
+                dl->AddPolyline(pts, 3, c, ImDrawFlags_None, em * 0.13f);
+                break;
+            }
+            default: break;
+            }
+
+            ImGui::SetCursorScreenPos({ at.x + em * 1.1f, at.y });
+            switch (sides[i]) {
+            case SideState::Current: ImGui::TextColored(accent_col(), "%s", label); break;
+            case SideState::Done:    ImGui::TextColored(col_ok(),     "%s", label); break;
+            default:                 ImGui::TextDisabled("%s", label);              break;
+            }
+        }
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(2);
+}
+
 void draw_vehicle_message(const char* id, const std::string& msg, ImVec4 col)
 {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, bg_child_dark());

@@ -325,6 +325,14 @@ public:
     // parameter zero, which is how a GCS withdraws the request.
     void cancel_calibration(uint8_t target_sysid, uint8_t target_compid);
 
+    // PX4's radio calibration mode: PREFLIGHT_CALIBRATION with param4 = 1. The
+    // vehicle measures nothing itself; it stops acting on RC input (and refuses
+    // to arm) so the sticks can be swept without flying anything, until
+    // end_rc_calibration() — the all-zero form, which PX4 reads as "RC
+    // calibration ended" (Commander.cpp). ArduPilot has no such mode.
+    void begin_rc_calibration(uint8_t target_sysid, uint8_t target_compid);
+    void end_rc_calibration(uint8_t target_sysid, uint8_t target_compid);
+
     // MAV_CMD_ACCELCAL_VEHICLE_POS (42429) — "the vehicle is now in this
     // position". `position` is an ACCELCAL_VEHICLE_POS value.
     void send_accelcal_vehicle_pos(uint8_t target_sysid, uint8_t target_compid,

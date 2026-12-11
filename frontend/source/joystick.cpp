@@ -233,7 +233,7 @@ void stop_sending(const char* why, bool fault)
         const JoyButtonBinding& b = s.profile.buttons[i];
         if ((s.sent_buttons & (1u << i)) && b.usable() &&
             b.action != JoyBtnAction::Mode && b.trigger == JoyBtnTrigger::Hold &&
-            !(b.action == JoyBtnAction::Aux && joy_aux_is_critical(b.aux_fn)))
+            !joy_binding_critical(b))
             s.owed.push_back({ "button " + std::to_string(i + 1), b, b.off });
     }
 
@@ -408,6 +408,31 @@ void fire_button(Vehicle& v, const std::string& source, const JoyButtonBinding& 
     case JoyBtnAction::Aux: {
         VehicleSnapshot snap;
         v.snapshot(snap);
+
+        // PX4: no aux function table, so the action is one of the commands it
+        // does handle — see joy_px4_actions().
+        if (snap.state.autopilot == MAV_AUTOPILOT_PX4) {
+            const JoyPx4Action* a = joy_px4_action(b.px4_fn);
+            if (!a) {
+                gcs_log("joystick: %s \xe2\x80\x94 no PX4 action chosen for this "
+                        "button", source.c_str());
+                gcs_tone(GcsTone::Failure);
+                break;
+            }
+            const JoyPx4Command c = joy_px4_command(b.px4_fn, (int)value);
+            if (!c.send) break;   // a position this action does nothing at
+            v.sender().command_long(v.sysid(), v.compid(), c.command,
+                                    c.p[0], c.p[1], c.p[2], c.p[3], c.p[4], c.p[5], c.p[6]);
+            const char* what = a->pos[value];
+            gcs_log("joystick: %s \xe2\x86\x92 %s %s", source.c_str(), a->label, what);
+            char params[96];
+            snprintf(params, sizeof(params), " p1=%g p2=%g p5=%g", (double)c.p[0],
+                     (double)c.p[1], (double)c.p[4]);
+            note_command(source, "COMMAND_LONG " + std::to_string(c.command) + params +
+                         "  " + a->label + " " + what);
+            break;
+        }
+
         const Capability cap = firmware_profile(snap.state).aux_functions();
         if (!cap.supported) {
             gcs_log("joystick: %s \xe2\x80\x94 %s", source.c_str(),
@@ -425,13 +450,24 @@ void fire_button(Vehicle& v, const std::string& source, const JoyButtonBinding& 
         break;
     }
 
-    case JoyBtnAction::Servo:
+    case JoyBtnAction::Servo: {
+        // PX4 has no handler for DO_SET_SERVO at all; its equivalent is
+        // DO_SET_ACTUATOR, offered under AUX as "Actuator Set n".
+        VehicleSnapshot snap;
+        v.snapshot(snap);
+        if (snap.state.autopilot == MAV_AUTOPILOT_PX4) {
+            gcs_log("joystick: %s \xe2\x80\x94 PX4 has no DO_SET_SERVO; bind AUX "
+                    "\xe2\x86\x92 Actuator Set instead", source.c_str());
+            gcs_tone(GcsTone::Failure);
+            break;
+        }
         v.sender().do_set_servo(v.sysid(), v.compid(), b.servo, value);
         gcs_log("joystick: %s \xe2\x86\x92 servo %u %u \xc2\xb5s", source.c_str(),
                 (unsigned)b.servo, (unsigned)value);
         note_command(source, "DO_SET_SERVO (183) p1=" + std::to_string(b.servo) +
                      " p2=" + std::to_string(value));
         break;
+    }
     }
 }
 

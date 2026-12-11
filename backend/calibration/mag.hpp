@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <string>
 
+#include "backend/calibration/px4_sides.hpp"
 #include "backend/mavlink/parser/parser.hpp"   // StatusText, VehicleState::MagCalCompass
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -40,19 +41,28 @@
 //     MAV_CMD_DO_START_MAG_CAL, whose COMMAND_ACK is not the verdict — it
 //     arrives at once, acknowledging the request. A NACK there is, though:
 //     nothing has started, and nothing further will arrive.
-//   • PX4 sends neither, and narrates in STATUSTEXT: "[cal] progress <30>",
-//     "[cal] nose down orientation detected". Its verdict is the COMMAND_ACK,
-//     which does not arrive until the calibration has finished.
+//   • PX4 sends neither. It runs the compass side by side, like its
+//     accelerometer: rest the vehicle on a pending side, then turn it about
+//     that side until the side is done (see px4_sides.hpp for the lines that
+//     say which). Its COMMAND_ACK is ACCEPTED the moment the command is taken
+//     (Commander.cpp) and is not the verdict; the verdict is
+//     "[cal] calibration done: mag", "failed: …" or "cancelled", and the
+//     percentage is the "<N>" in "[cal] down side calibration: progress <N>".
 //
 // So: percentage and prose from whichever is talking, and a verdict from
-// MAG_CAL_REPORT where there is one and from the ACK where there is not. The
-// ack-versus-receipt ambiguity is settled by kAckGraceSeconds below.
+// MAG_CAL_REPORT on ArduPilot and from the text on PX4. A vehicle that is
+// neither, started with PREFLIGHT_CALIBRATION, is judged by its ACK, with the
+// ack-versus-receipt ambiguity settled by kAckGraceSeconds below.
 //
 // Holds no link and sends nothing — it is fed messages and a clock.
 // ─────────────────────────────────────────────────────────────────────────────
 
 class MagCalibration {
 public:
+    // Whose routine is being followed. Other is any stack that is neither,
+    // started with PREFLIGHT_CALIBRATION and judged by its ACK.
+    enum class Protocol { ArduPilot, PX4, Other };
+
     enum class Phase {
         Idle,
         Running,
@@ -74,7 +84,7 @@ public:
     // A calibration was requested. `magcal_seq` is VehicleState::magcal_seq as
     // it stands now, the mark against which the per-compass slots are judged to
     // belong to this run rather than to a previous one.
-    void begin(uint32_t magcal_seq, double now);
+    void begin(uint32_t magcal_seq, double now, Protocol protocol = Protocol::ArduPilot);
 
     // Abandon it locally. The caller decides whether to tell the vehicle.
     void cancel();
@@ -100,7 +110,13 @@ public:
     // Call once a frame with the same clock as begin().
     void tick(double now);
 
-    Phase phase() const { return phase_; }
+    Phase    phase()    const { return phase_; }
+    Protocol protocol() const { return protocol_; }
+
+    // PX4: the six sides, as the vehicle has reported them.
+    const Px4SideTracker& sides() const { return sides_; }
+    // PX4: its "calibration started: … mag" has arrived.
+    bool px4_started() const { return px4_started_; }
     bool  running() const { return phase_ == Phase::Running; }
 
     // 0-100. The least far along of the compasses reporting, because the run is
@@ -132,7 +148,11 @@ public:
     float worst_fitness() const { return worst_fitness_; }
 
 private:
+    Protocol    protocol_   = Protocol::ArduPilot;
     Phase       phase_      = Phase::Idle;
+    Px4SideTracker sides_;
+    bool        px4_started_ = false;
+    std::string reason_;              // PX4: why it failed, in its words
     int         percent_    = 0;
     std::string message_;
     bool        needs_save_ = false;
@@ -155,4 +175,5 @@ private:
     bool        timed_out_  = false;
 
     void fail(uint8_t cal_status, uint8_t ack_result);
+    void on_px4_statustext(const char* text, double now);
 };

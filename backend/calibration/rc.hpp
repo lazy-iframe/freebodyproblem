@@ -140,7 +140,8 @@ public:
     int  throttle_channel() const { return throttle_channel_; }
 
     // The writes this run implies, in channel order, skipping channels that
-    // were never really moved. Empty outside Review.
+    // were never really moved — and on PX4, RC_CHAN_CNT last. Empty outside
+    // Review.
     std::vector<RcParamWrite> params(RcParamDialect dialect) const;
 
     // Which naming a vehicle wants, from its HEARTBEAT autopilot field.

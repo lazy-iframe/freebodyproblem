@@ -28,7 +28,7 @@ namespace sensors_tab {
 
 // ── Gyroscope ────────────────────────────────────────────────────────────────
 
-void draw_gyro_section(MavlinkSender* sender, bool connected, bool armed,
+void draw_gyro_section(MavlinkSender* sender, bool connected, bool armed, bool px4,
                               uint8_t tsys, uint8_t tcomp, const ParamMap* params)
 {
     ImGui::TextColored(accent_col(), "GYROSCOPE");
@@ -51,7 +51,8 @@ void draw_gyro_section(MavlinkSender* sender, bool connected, bool armed,
         if (ui_solid_button("CALIBRATE GYROSCOPE", { -1.0f, 30.0f },
                             btn_write_base(), btn_write_hov())) {
             sender->calibrate_gyroscope(tsys, tcomp);
-            st().gyro.begin(ImGui::GetTime());
+            st().gyro.begin(ImGui::GetTime(), px4 ? GyroCalibration::Protocol::PX4
+                                                  : GyroCalibration::Protocol::ArduPilot);
             gcs_log("gyro cal: requested");
         }
         ImGui::EndDisabled();
@@ -62,19 +63,31 @@ void draw_gyro_section(MavlinkSender* sender, bool connected, bool armed,
     }
 
     case GyroCalibration::Phase::Running: {
-        // Against the timeout rather than against the calibration's own
-        // progress, which the vehicle does not report. It reads as "how long
-        // before this gives up", which is the only thing actually known.
-        const double elapsed = st().gyro.elapsed(ImGui::GetTime());
-        const float  frac    = (float)(elapsed / GyroCalibration::kTimeoutSeconds);
+        if (st().gyro.percent() >= 0) {
+            // PX4 says how far along it is; that beats any clock of ours.
+            char prog[32];
+            snprintf(prog, sizeof(prog), "%d %%", st().gyro.percent());
+            ui_progress_bar(prog, st().gyro.percent() / 100.0f, 12.0f);
+        } else {
+            // Against the timeout rather than against the calibration's own
+            // progress, which the vehicle does not report. It reads as "how
+            // long before this gives up", which is the only thing actually known.
+            const double elapsed = st().gyro.elapsed(ImGui::GetTime());
+            const float  frac    = (float)(elapsed / GyroCalibration::kTimeoutSeconds);
 
-        char prog[32];
-        snprintf(prog, sizeof(prog), "%.0f s", elapsed);
-        ui_progress_bar(prog, frac < 1.0f ? frac : 1.0f, 12.0f);
+            char prog[32];
+            snprintf(prog, sizeof(prog), "%.0f s", elapsed);
+            ui_progress_bar(prog, frac < 1.0f ? frac : 1.0f, 12.0f);
+        }
 
         ImGui::Spacing();
         ImGui::TextColored(col_warning(), "HOLD STILL");
-        ImGui::TextWrapped("Waiting for the vehicle to report back.");
+        // PX4 starts over when the vehicle moves, and says so: worth showing,
+        // because a run that keeps restarting is a table that is not still.
+        if (!st().gyro.message().empty())
+            ImGui::TextColored(col_warning(), "%s", st().gyro.message().c_str());
+        else
+            ImGui::TextWrapped("Waiting for the vehicle to report back.");
 
         ImGui::Spacing();
         if (ui_solid_button("CANCEL##gyro", { -1.0f, 26.0f },
@@ -116,7 +129,8 @@ void draw_gyro_section(MavlinkSender* sender, bool connected, bool armed,
         if (ui_solid_button("RETRY##gyro", { half, 28.0f },
                             btn_write_base(), btn_write_hov())) {
             sender->calibrate_gyroscope(tsys, tcomp);
-            st().gyro.begin(ImGui::GetTime());
+            st().gyro.begin(ImGui::GetTime(), px4 ? GyroCalibration::Protocol::PX4
+                                                  : GyroCalibration::Protocol::ArduPilot);
             gcs_log("gyro cal: retrying");
         }
         ImGui::EndDisabled();
