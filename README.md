@@ -113,11 +113,11 @@ This GCS is designed for UAV professionals and enthusiasts already familiar with
 
 ## Features
 
-> ArduPilot is the primary target. PX4 works for **telemetry and flight modes** —
-> heartbeat, attitude, position, battery, GPS, estimator health, arming and mode
-> switching, verified against PX4 SITL. Mission, parameters, RC configuration and
-> sensor calibration remain ArduPilot-shaped; where a panel cannot work on PX4 it
-> says so rather than failing quietly.
+> ArduPilot and PX4 are both supported. Where the two stacks differ — mode
+> numbering, estimator health, mission home slot, guided targets, fence
+> parameters, RC and calibration protocols — each is spoken in its own terms.
+> The one panel PX4 has no counterpart for is **aux functions** (`RCn_OPTION`),
+> which is hidden on PX4.
 
 ### Core Telemetry
 - **Real-time vehicle state**: attitude, GPS, altitude, speed, battery, EKF health
@@ -126,7 +126,7 @@ This GCS is designed for UAV professionals and enthusiasts already familiar with
 - **Telemetry logs**: every message to and from each vehicle recorded to a `.tlog` in a folder you choose, one file per vehicle carrying its name, readable by Mission Planner, MAVProxy, QGroundControl and pymavlink
 - **Parameter management**: fetch, search, edit, and write parameters, each with its ArduPilot Copter, ArduPilot Plane or PX4 documentation one click away and an editor that fits its type — dropdowns for enums, hex and checkboxes for bitmasks
 - **Parameter files**: save and load the `.params` format Mission Planner and QGroundControl use, picking per-parameter what a loaded file may change, then **WRITE ALL** to upload every staged edit in one go
-- **Flight modes**: quick mode switching with visual feedback (ArduCopter/Plane/Rover/Sub)
+- **Flight modes**: quick mode switching with visual feedback (ArduCopter/Plane/Rover/Sub, PX4)
 - **EKF status**: variance bars for velocity, horizontal/vertical position, compass, terrain, and airspeed
 - **Status text log**: vehicle-generated messages with severity color-coding
 
@@ -147,26 +147,26 @@ This GCS is designed for UAV professionals and enthusiasts already familiar with
 
 ### Radio
 - **Live channel monitor**: a bar per channel with its PWM, marked with the stick or switch it is bound to, listing only the channels the receiver is actually sending
-- **Three-step calibration**: centre, sweep, review — endpoints and trim are measured from the receiver, then written as `RC*_MIN` / `MAX` / `TRIM` / `REVERSED` in one confirmed commit, with nothing sent to the vehicle until you press it
+- **Three-step calibration**: centre, sweep, review — endpoints and trim are measured from the receiver, then written as `RC*_MIN` / `MAX` / `TRIM` / `REVERSED` (PX4: `RC*_REV`) in one confirmed commit, with nothing sent to the vehicle until you press it. PX4 is put in RC calibration mode for the sweep, so it ignores the sticks, and is let out of it however the run ends
 - **Stick binding with DETECT**: press DETECT beside an axis and move that stick; the channel that moves is bound
-- **Flight-mode slots**: ArduPilot's six mode-switch positions, each a dropdown of the modes the vehicle itself published (AVAILABLE_MODES), beside the live bar showing which band the switch is in
-- **Aux function binding**: pick a channel and the function it triggers, from the table the connected firmware implements
+- **Flight-mode slots**: the six mode-switch positions — ArduPilot's `FLTMODE1..6`, each a dropdown of the modes the vehicle itself published (AVAILABLE_MODES), or PX4's `COM_FLTMODE1..6` in PX4's own numbering — with the switch's live position marked. PX4's bands follow the mode channel's calibration, and are worked out the way PX4 does it
+- **Aux function binding** (ArduPilot): pick a channel and the function it triggers, from the table the connected firmware implements
 
 ### Joystick
 - **Fly from a USB stick or a transmitter in USB mode**: `MANUAL_CONTROL`, with sending off until you ask for it and locked to the vehicle you started on. A **JOYSTICK LIVE** banner with a **STOP** stays up in every view
 - **Calibrated on this computer, per device**: nothing is written to the vehicle, so a real radio's calibration is safe. **DETECT** binds each stick by pushing it, axis and direction together
 - **Live channel box**: every axis, plus a grid of buttons that light up as you press them
-- **Button actions**: a flight mode, an aux function or a servo per button, with PRESS, HOLD or TOGGLE triggers
+- **Button actions**: a flight mode, an aux function or a servo per button, with PRESS, HOLD or TOGGLE triggers. On PX4, which has no aux functions, its own commands stand in: arm, kill, flight termination, VTOL transition, gripper, camera trigger, mission start and actuator sets
 - **Virtual channels**: a three-position switch that reports as separate buttons becomes one channel with its own virtual PWM, and an action for each position
 - **RC override**: send any axis or virtual channel as an RC channel over `RC_CHANNELS_OVERRIDE`, so the vehicle's own mode and aux settings apply
 - **READ OUTPUT**: the fields of the message actually leaving for the vehicle, and the rate the link is managing
 
 ### Sensor Calibration
 - **What the vehicle is made of**: compasses, accelerometers and gyros read out of the parameter table — chip name, bus and address, external and in-use flags — for both ArduPilot's `COMPASS_DEV_ID` / `INS_*_ID` naming and PX4's `CAL_*_ID`
-- **Accelerometer**: the full six-position routine, the vehicle asking for each position in turn and the panel reporting when the airframe has been placed
-- **Gyroscope**: hold still and wait; the COMMAND_ACK is the verdict
-- **Compass**: ArduPilot's own `DO_START_MAG_CAL`, with progress and per-compass verdicts from `MAG_CAL_PROGRESS` / `MAG_CAL_REPORT`, and `DO_ACCEPT_MAG_CAL` to commit offsets the vehicle is holding but has not stored
-- **Coverage sphere**: the 80-section geodesic grid ArduPilot tracks coverage with, drawn in body frame — lit where the compass has been turned, dim where it has not, far side visible through the near one, drag to turn. It says *which* rotations are still missing, which a percentage cannot
+- **Accelerometer**: the full six-position routine, the vehicle asking for each position in turn and the panel reporting when the airframe has been placed. PX4 recognises each side by itself as the airframe comes to rest, in any order, and the panel shows which are done
+- **Gyroscope**: hold still and wait; on ArduPilot the COMMAND_ACK is the verdict, on PX4 a progress bar and a restart if the vehicle moves
+- **Compass**: ArduPilot's own `DO_START_MAG_CAL`, with progress and per-compass verdicts from `MAG_CAL_PROGRESS` / `MAG_CAL_REPORT`, and `DO_ACCEPT_MAG_CAL` to commit offsets the vehicle is holding but has not stored. On PX4, its side-by-side routine, followed through its own calibration messages, which stores the result itself
+- **Coverage sphere** (ArduPilot): the 80-section geodesic grid ArduPilot tracks coverage with, drawn in body frame — lit where the compass has been turned, dim where it has not, far side visible through the near one, drag to turn. It says *which* rotations are still missing, which a percentage cannot
 - **One at a time**: the three sections disable each other while any is running, since the vehicle takes one calibration at a time and a second would silently withdraw the first
 
 ### Multi-Vehicle
@@ -1146,10 +1146,16 @@ no key. Nothing promises the AWS bucket will stay available, so terrain could st
 The calibration keeps recording while you look at another tab, or at another
 aircraft — it is the vehicle and the radio doing the work, not the panel.
 
+On PX4 the vehicle is put in RC calibration mode at **START CALIBRATION**, and
+ignores the sticks until the run ends — by **COMMIT**, **DISCARD** or cancel. It
+refuses this while armed.
+
 Below the calibration: **BINDING** binds each axis to a channel (press
-**DETECT**, move that stick), sets ArduPilot's six flight-mode slots from the
-mode list the vehicle published, and binds an aux function to a channel. Each
-row writes on its own.
+**DETECT**, move that stick), sets the six flight-mode slots — ArduPilot's
+`FLTMODE1..6` from the mode list the vehicle published, PX4's `COM_FLTMODE1..6`
+from its own mode list — and, on ArduPilot, binds an aux function to a channel.
+Each row writes on its own. PX4 has no mode switch until `RC_MAP_FLTMODE` is set,
+which it is not by default: bind the MODE row first.
 
 <p align="center">
   <a href="screens/radio.png"><img src="screens/radio.png" alt="RADIO tab" width="260"></a>
@@ -1212,15 +1218,19 @@ firmware) at 255, the default, and `RC_OPTIONS` not ignoring overrides. PX4 need
 4. **Accelerometer** — press **CALIBRATE ACCELEROMETER**, then place the airframe
    as the vehicle asks (level, on each side, nose down, nose up, on its back) and press
    the button for each position. The vehicle drives the sequence; the panel
-   reports when the airframe is in place
+   reports when the airframe is in place. PX4 needs no button: hold each side
+   still, in any order, and it takes it
 5. **Gyroscope** — press **CALIBRATE GYROSCOPE** and leave the vehicle still.
-   It answers with a single ACK, which is the result
+   ArduPilot answers with a single ACK, which is the result. PX4 reports its
+   progress, and starts over if the vehicle moves
 6. **Magnetometer** — press **CALIBRATE MAGNETOMETER** and rotate the vehicle
    slowly through every orientation, keeping clear of metal, magnets and wiring.
    The sphere fills in as directions are covered: turn the airframe so the dim
    patches come round. On ArduPilot the run ends with a per-compass verdict and
    a worst-fit figure in milligauss; press **ACCEPT CALIBRATION** if the vehicle
-   is holding the offsets rather than storing them
+   is holding the offsets rather than storing them. PX4 runs side by side
+   instead: put the airframe on each side it asks for and rotate it there. It
+   draws no sphere, and saves the result itself
 7. Reboot when it is done — new offsets take effect at boot, and there is a
    **REBOOT VEHICLE** button on the panel
 
@@ -1810,8 +1820,10 @@ Example `settings.json`:
 
 ## Future Plans
 
-- Implementations of "Console" and "ESC" tabs, for the MAVLink console and for ESC configuration with motor test.
-- PX4: mission, parameters, RC configuration and sensor calibration (telemetry and modes are done)
+- "Console" tab, for the MAVLink console
+- Telemetry replay: play back recorded `.tlog` files
+- Warning system
+- Detachable windows
 - Video AI features
 
 ## Contributing

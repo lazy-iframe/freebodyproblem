@@ -103,7 +103,9 @@ it. Then choose what it does:
   name, so the same stick works on a Copter and a Plane. A vehicle without that mode
   refuses and logs it.
 - **AUX** triggers an auxiliary function from the same table as the radio's, with a
-  chosen switch position. ArduPilot only.
+  chosen switch position. PX4 has no aux functions, so there it offers PX4's own
+  commands instead: arm/disarm, kill, flight termination, VTOL transition,
+  gripper, camera trigger, mission start and actuator sets 1 to 6.
 - **SERVO** sets an output (1 to 16) to a PWM value.
 - **NONE** leaves it free.
 

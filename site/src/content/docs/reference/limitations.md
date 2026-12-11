@@ -17,9 +17,10 @@ description: What is not there yet, and what is coming.
 
 ## Future Plans
 
-- Implementations of "Console" and "ESC" tabs, for the MAVLink console and for ESC configuration with motor test.
-- Multi-vehicle UI: more of each aircraft's telemetry on the SWARM cards, so it can be watched without switching between them
-- PX4: mission, parameters, RC configuration and sensor calibration (telemetry and modes are done)
+- "Console" tab, for the MAVLink console
+- Telemetry replay: play back recorded `.tlog` files
+- Warning system
+- Detachable windows
 - Video AI features
 
 ## Contributing

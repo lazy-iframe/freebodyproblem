@@ -23,10 +23,25 @@ description: RC calibration and channel mapping.
 The calibration keeps recording while you look at another tab, or at another
 aircraft — it is the vehicle and the radio doing the work, not the panel.
 
+On PX4 the vehicle is put in RC calibration mode at **START CALIBRATION**, and
+ignores the sticks until the run ends — by **COMMIT**, **DISCARD** or cancel. It
+refuses this while armed. Reversal is written as `RCn_REV` there, `RCn_REVERSED`
+on ArduPilot.
+
+## Binding
+
 Below the calibration: **BINDING** binds each axis to a channel (press
-**DETECT**, move that stick), sets ArduPilot's six flight-mode slots from the
-mode list the vehicle published, and binds an aux function to a channel. Each
-row writes on its own.
+**DETECT**, move that stick), sets the six flight-mode slots, and, on ArduPilot,
+binds an aux function to a channel. Each row writes on its own.
+
+The flight-mode slots are ArduPilot's `FLTMODE1..6`, offered from the mode list
+the vehicle published, or PX4's `COM_FLTMODE1..6`, offered from PX4's own mode
+numbering. The slot the mode switch is in right now is marked. ArduPilot's bands
+are fixed; PX4's follow the mode channel's calibration, and are worked out the
+way PX4 does it. PX4 has no mode switch until `RC_MAP_FLTMODE` is set, which it
+is not by default, so bind the MODE row first.
+
+PX4 has no aux functions, so that section is hidden on PX4.
 
   ![RADIO tab](../../../../../screens/radio.png)
 

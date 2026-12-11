@@ -18,9 +18,11 @@ and direct access to vehicle internals ahead of guided workflows and safety
 checks. If you want a beginner-friendly interface, QGroundControl is the better
 choice.
 
-ArduPilot is the primary target. PX4 is supported for telemetry and flight
-modes; mission, parameters, RC configuration and sensor calibration are still
-ArduPilot-shaped, and a panel that cannot work on PX4 says so.
+ArduPilot and PX4 are both supported. Where the two stacks differ — mode
+numbering, estimator health, the mission's home slot, guided targets, fence
+parameters, RC and calibration protocols — each is spoken in its own terms. The
+one panel PX4 has no counterpart for is aux functions (`RCn_OPTION`), which is
+hidden on PX4.
 
 ## What it leaves out
 
