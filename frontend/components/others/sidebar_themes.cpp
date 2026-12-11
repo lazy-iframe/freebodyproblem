@@ -31,6 +31,8 @@
 #include "frontend/components/others/file_dialog.hpp"
 #include "frontend/source/cache_dir.hpp"
 #include "frontend/source/offline_maps.hpp"
+#include "frontend/source/gpu_info.hpp"
+#include "frontend/source/video_options.hpp"
 #include "backend/vehicle/vehicle.hpp"
 #include "frontend/source/app_log.hpp"
 #include "imgui.h"
@@ -468,6 +470,36 @@ void draw_themes_panel(AppSettings& settings, const std::vector<VehicleChip>& ve
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextDisabled("One file per vehicle, every message both ways.");
         ImGui::PopTextWrapPos();
+    }
+
+    section("GPU");
+
+    // ── Which GPUs are in use ─────────────────────────────────────────────────
+    // Rendering is the system's choice, made when the window opens, so this
+    // only says which it made. Video decoding is chosen per feed, in the video
+    // panel's DECODER & OUTPUT; this lists what it can choose from.
+    {
+        const GpuInfo& g = gpu_info();
+        ImGui::TextDisabled("Rendering  (map, 3D view, interface)");
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(g.renderer.empty() ? "Unknown: the driver did not say" : g.renderer.c_str());
+        if (!g.vendor.empty() || !g.version.empty())
+            ImGui::TextDisabled("%s  \xc2\xb7  OpenGL %s", g.vendor.c_str(), g.version.c_str());
+        ImGui::TextDisabled("Chosen by the system and driver when the app starts. On a laptop with "
+                            "two GPUs, set it in the system's graphics settings for this app.");
+        ImGui::PopTextWrapPos();
+
+        ImGui::Spacing();
+        ImGui::TextDisabled("Video decoding");
+        const std::vector<VideoDecodeDevice>& devs = video_decode_devices();
+        ImGui::PushTextWrapPos(0.0f);
+        if (devs.empty())
+            ImGui::TextUnformatted("No GPU decoders found: video is decoded on the CPU.");
+        for (const VideoDecodeDevice& d : devs)
+            ImGui::TextUnformatted(d.label.c_str());
+        ImGui::TextDisabled("Chosen per feed under DECODER & OUTPUT on the video panel.");
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
     }
 
     section("TERRAIN");

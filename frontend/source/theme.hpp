@@ -29,7 +29,7 @@
 //   Chrome     : header strips #2C331F, seams #46552F
 //   Primary    : amber  #ECB94E  (labels, chips, active state)
 //   Data       : pale green  #97EA89  (live telemetry values)
-//   Muted      : olive  #B4C68F  (field labels, log), #93A375 (disabled text)
+//   Muted      : olive  #C3D1A5  (field labels, log), #AEBA97 (disabled text)
 //   Danger     : salmon red  #EF8271
 //   Warning    : amber-orange  #E0913A
 // ─────────────────────────────────────────────────────────────────────────────
@@ -59,9 +59,10 @@ struct ThemeVars {
     // Labels, the console log, and every quiet heading. Brightened from the
     // original #6E7B55, which sat at about 3.6:1 on bg_panel — far under what
     // an olive this desaturated needs to stay readable on a screen in daylight.
-    // #B4C68F is about 8.4:1, and still a clear step under col_data, so a label
-    // never competes with the number next to it.
-    ImVec4 col_log            = { 0.706f, 0.776f, 0.561f, 1.0f }; // olive #B4C68F — labels/log
+    // #B4C68F was about 8.4:1; raised a fifth of the way to white, #C3D1A5 is
+    // about 9.6:1, still under body text's 10.2:1 and a clear step under
+    // col_data, so a label never competes with the number next to it.
+    ImVec4 col_log            = { 0.765f, 0.821f, 0.649f, 1.0f }; // olive #C3D1A5 — labels/log
     ImVec4 col_armed          = { 0.937f, 0.420f, 0.353f, 1.0f }; // hot salmon red
     ImVec4 col_disarmed       = { 0.925f, 0.725f, 0.306f, 1.0f }; // amber
     // Left where it was: this one is a plate *background* — the NO LINK and
@@ -71,9 +72,10 @@ struct ThemeVars {
     // ImGuiCol_TextDisabled, and everything spoken in that voice: "Waiting for
     // GPS…", empty-list notes, the placeholder under a control nothing has
     // filled in yet. Was #475137, which is 2.0:1 on bg_panel — legible only if
-    // you already knew what it said. #93A375 is about 5.7:1 while staying a step
-    // below col_log, so the hierarchy of label over aside survives.
-    ImVec4 col_no_link_muted  = { 0.576f, 0.639f, 0.459f, 1.0f }; // #93A375
+    // you already knew what it said. #93A375 brought that to about 5.7:1; raised
+    // a quarter of the way to white, #AEBA97 is about 7.5:1 while staying a
+    // step below col_log, so the hierarchy of label over aside survives.
+    ImVec4 col_no_link_muted  = { 0.682f, 0.729f, 0.594f, 1.0f }; // #AEBA97
     ImVec4 col_reboot         = { 0.878f, 0.569f, 0.227f, 1.0f }; // amber-orange
     ImVec4 col_active_text    = { 0.055f, 0.067f, 0.043f, 1.0f }; // near-black — text on amber
     ImVec4 col_text_on_dark   = { 0.902f, 0.918f, 0.878f, 1.0f }; // bone — text on dark plates (red/olive)
@@ -165,12 +167,12 @@ struct ThemeVars {
     ImVec4 map_vehicle_ring     = { 0.925f, 0.725f, 0.306f, 0.850f };
     ImVec4 map_track            = { 1.000f, 0.282f, 0.282f, 0.850f }; // red #FF4848 — breadcrumb trail, matches the airframe symbol
     ImVec4 map_attr_bg          = { 0.057f, 0.072f, 0.038f, 0.800f };
-    ImVec4 map_attr_text        = { 0.706f, 0.776f, 0.561f, 0.850f }; // olive, see col_log
+    ImVec4 map_attr_text        = { 0.765f, 0.821f, 0.649f, 0.850f }; // olive, see col_log
 
     // ── EKF ───────────────────────────────────────────────────────────────────
     ImVec4 ekf_bg      = { 0.115f, 0.139f, 0.077f, 1.000f };
     ImVec4 ekf_outline = { 0.243f, 0.290f, 0.173f, 0.900f };
-    ImVec4 ekf_label   = { 0.706f, 0.776f, 0.561f, 0.900f }; // olive, see col_log
+    ImVec4 ekf_label   = { 0.765f, 0.821f, 0.649f, 0.900f }; // olive, see col_log
 };
 
 // Single runtime-mutable instance — all color functions read from here.

@@ -455,6 +455,7 @@ add_executable(freebodyproblem MACOSX_BUNDLE
     frontend/source/cache_dir.cpp
     frontend/source/terrain.cpp
     frontend/source/offline_maps.cpp
+    frontend/source/gpu_info.cpp
     frontend/source/terrain_clearance.cpp
     frontend/source/mission_cmds.cpp
     frontend/source/audio.cpp

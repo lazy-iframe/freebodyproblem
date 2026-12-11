@@ -421,6 +421,26 @@ void settings_load(AppSettings& out)
         out.tlog_enabled = root["tlog_enabled"].get<bool>();
     if (root.contains("save_dir") && root["save_dir"].is_string())
         out.save_dir = root["save_dir"].get<std::string>();
+    if (root.contains("video_url") && root["video_url"].is_string())
+        out.video_url = root["video_url"].get<std::string>();
+    if (root.contains("video_connect") && root["video_connect"].is_boolean())
+        out.video_connect = root["video_connect"].get<bool>();
+    if (root.contains("video_options") && root["video_options"].is_object()) {
+        const json& v = root["video_options"];
+        VideoOptions& o = out.video_options;
+        if (v.contains("decoder") && v["decoder"].is_number_integer())
+            o.decoder = v["decoder"].get<int>();
+        if (v.contains("device") && v["device"].is_string())
+            o.device = v["device"].get<std::string>();
+        if (v.contains("decode_threads") && v["decode_threads"].is_number_integer())
+            o.decode_threads = v["decode_threads"].get<int>();
+        if (v.contains("show_corrupt") && v["show_corrupt"].is_boolean())
+            o.show_corrupt = v["show_corrupt"].get<bool>();
+        if (v.contains("sync") && v["sync"].is_boolean())
+            o.sync = v["sync"].get<bool>();
+        if (v.contains("drop_late") && v["drop_late"].is_boolean())
+            o.drop_late = v["drop_late"].get<bool>();
+    }
     if (root.contains("vehicle_names") && root["vehicle_names"].is_object())
         for (const auto& [key, name] : root["vehicle_names"].items())
             if (name.is_string()) out.vehicle_names[key] = name.get<std::string>();
@@ -498,6 +518,16 @@ void settings_save(const AppSettings& s)
     root["gcs_sysid"]           = s.gcs_sysid;
     root["tlog_enabled"]        = s.tlog_enabled;
     root["save_dir"]            = s.save_dir;
+    root["video_url"]           = s.video_url;
+    root["video_connect"]       = s.video_connect;
+    root["video_options"]       = {
+        { "decoder",        s.video_options.decoder },
+        { "device",         s.video_options.device },
+        { "decode_threads", s.video_options.decode_threads },
+        { "show_corrupt",   s.video_options.show_corrupt },
+        { "sync",           s.video_options.sync },
+        { "drop_late",      s.video_options.drop_late },
+    };
     root["vehicle_names"]       = s.vehicle_names;
     root["terrain_clearance_m"] = s.terrain_clearance_m;
     root["terrain_url"]         = s.terrain_url;

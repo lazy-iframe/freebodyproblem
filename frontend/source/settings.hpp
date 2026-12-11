@@ -22,6 +22,7 @@
 #include <vector>
 #include "frontend/source/terrain.hpp"
 #include "frontend/source/tile_source.hpp"
+#include "frontend/source/video_options.hpp"
 #include "frontend/source/theme.hpp"
 #include "backend/input/joystick_control.hpp"
 
@@ -139,6 +140,15 @@ struct AppSettings {
     // Whether each vehicle's traffic is recorded to a .tlog; see
     // backend/mavlink/tlog.hpp.
     bool tlog_enabled = true;
+
+    // ── Video ─────────────────────────────────────────────────────────────────
+    // The feed's URL as last connected, and whether it was wanted when the app
+    // closed: if so it is connected again at start. Written when the feed is
+    // started or stopped, by the operator or a plugin, never by a retry.
+    std::string video_url;
+    bool        video_connect = false;
+    // How it is decoded and shown; see VideoOptions in video_player.hpp.
+    VideoOptions video_options;
 
     // ── Terrain ───────────────────────────────────────────────────────────────
     // The least height above the terrain data a planned path may come: a

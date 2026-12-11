@@ -33,6 +33,11 @@ class MavlinkSender;
 void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
                       MissionPickState* pick = nullptr,
                       const std::vector<MapVehicle>* fleet = nullptr);
+// Where the feed's URL and on/off state are kept, and connect it now if it was
+// on when the app last closed. Once, after video_player_init().
+struct AppSettings;
+void center_view_video_init(AppSettings* settings);
+
 void center_view_shutdown();   // stop video + delete GL texture — call before context destroy
 
 // True while the feed is fullscreen — the second press of the VIDEO mode

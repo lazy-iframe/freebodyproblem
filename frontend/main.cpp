@@ -75,6 +75,7 @@
 #include "backend/mavlink/tlog.hpp"
 #include "frontend/source/cache_dir.hpp"
 #include "frontend/source/offline_maps.hpp"
+#include "frontend/source/gpu_info.hpp"
 
 #include <filesystem>
 #include "backend/mcp/mcp_server.hpp"
@@ -671,6 +672,7 @@ int main()
     save_dir_set(g_settings.save_dir);
     Tlog::set_dir(save_dir("tlogs"));
     offline_maps_set_root(save_dir("offline_maps"));
+    center_view_video_init(&g_settings);
     g_fleet.set_names(g_settings.vehicle_names);
     Tlog::set_enabled(g_settings.tlog_enabled);
     terrain_set_source(g_settings.terrain_url, (TerrainEncoding)g_settings.terrain_encoding,
@@ -724,6 +726,7 @@ int main()
 #endif
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 330");
+    gpu_info_capture();
 
     // Audio comes up after settings, so a saved mute is in force before the
     // first tone can play. No device is not a failure — audio_init() says so

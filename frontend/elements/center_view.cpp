@@ -31,10 +31,12 @@
 #include "backend/mavlink/sender/sender.hpp"
 #include "backend/vehicle/firmware_profile.hpp"
 #include "frontend/source/plugin_host.hpp"   // gcs_camera_* are implemented here
+#include "frontend/source/settings.hpp"
 #include "imgui.h"
 #include "stb_image_write.h"
 
 #include <GLFW/glfw3.h>   // brings in OpenGL3 core header
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 #include <string>
@@ -57,6 +59,13 @@ static int         s_tex_h    = 0;
 // Config form persistent state
 static char s_url_buf[512] = "rtsp://";
 static int  s_proto_sel    = 0;   // 0 = RTSP, 1 = UDP
+
+// Where the feed's URL and whether it is wanted are kept across sessions; null
+// until center_view_video_init().
+static AppSettings* s_settings = nullptr;
+
+// The decoder and output options in force; see the options form below.
+static VideoOptions video_options();
 
 // Centre view display mode
 enum class CenterMode { MapAndVideo, VideoOnly, MapOnly, Swarm };
@@ -136,10 +145,188 @@ static void upload_frame()
         glBindTexture(GL_TEXTURE_2D, s_tex_id);
     }
 
+    // The frame's rows are packed tight, w*3 bytes each (video_player.cpp), and
+    // GL's default assumes rows padded to 4: say otherwise for this upload.
+    GLint align = 4;
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &align);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0,
                  GL_RGB, GL_UNSIGNED_BYTE, s_vp.frame_data.data());
+    glPixelStorei(GL_UNPACK_ALIGNMENT, align);
     glBindTexture(GL_TEXTURE_2D, 0);
     s_vp.new_frame = false;
+}
+
+// ── Starting and stopping the feed ────────────────────────────────────────────
+//
+// Every start and stop that someone asked for — the form, the stop button, a
+// plugin — goes through these, so the settings always hold the feed as it was
+// last left: its URL, and whether it was on. The player's own retries do not.
+
+static void remember_feed(bool on)
+{
+    if (!s_settings) return;
+    if (s_settings->video_url == s_vp.url && s_settings->video_connect == on) return;
+    s_settings->video_url     = s_vp.url;
+    s_settings->video_connect = on;
+    settings_save(*s_settings);
+}
+
+static void start_feed(const char* url)
+{
+    if (s_vp.state.load(std::memory_order_acquire) != VideoState::Idle) {
+        video_player_stop(s_vp);
+        delete_texture();
+    }
+    std::strncpy(s_vp.url, url, sizeof(s_vp.url) - 1);
+    s_vp.url[sizeof(s_vp.url) - 1] = '\0';
+    s_vp.opts = video_options();
+    video_player_start(s_vp);
+    // A URL the player refused at once is not one to connect to next time.
+    remember_feed(s_vp.want);
+}
+
+static void stop_feed()
+{
+    video_player_stop(s_vp);
+    delete_texture();
+    remember_feed(false);
+}
+
+void center_view_video_init(AppSettings* settings)
+{
+    s_settings = settings;
+    if (!settings || settings->video_url.empty()) return;
+    std::snprintf(s_url_buf, sizeof(s_url_buf), "%s", settings->video_url.c_str());
+    s_proto_sel = std::strncmp(s_url_buf, "udp://", 6) == 0 ? 1 : 0;
+    std::snprintf(s_vp.url, sizeof(s_vp.url), "%s", s_url_buf);
+    if (settings->video_connect) {
+        s_vp.opts = video_options();
+        gcs_log("video: connecting to %s, as when last closed", s_vp.url);
+        video_player_start(s_vp);
+    }
+}
+
+// ── Decoder and output options form ───────────────────────────────────────────
+//
+// Under the URL, folded away until asked for. Kept in settings, and applied
+// when the feed is next connected: the form is only on screen while it is not.
+
+static VideoOptions s_local_opts;   // before center_view_video_init, or without settings
+
+static VideoOptions video_options()
+{
+    return s_settings ? s_settings->video_options : s_local_opts;
+}
+
+static void set_video_options(const VideoOptions& o)
+{
+    if (o == video_options()) return;
+    if (!s_settings) { s_local_opts = o; return; }
+    s_settings->video_options = o;
+    settings_save(*s_settings);
+}
+
+static void option_tip(const char* text)
+{
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && ImGui::BeginTooltip()) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 22.0f);
+        ImGui::TextUnformatted(text);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+}
+
+static void draw_video_options(float form_w)
+{
+    VideoOptions o = video_options();
+
+    ImGui::Spacing();
+    ImGui::TextDisabled("DECODER");
+    {
+        // Software, Auto, then each GPU decoder this machine has. A device
+        // saved earlier that is not here now (another machine's settings, a
+        // driver gone) is shown as such, and Auto's order is what runs.
+        const std::vector<VideoDecodeDevice>& devs = video_decode_devices();
+        const VideoDecodeDevice* cur = nullptr;
+        for (const VideoDecodeDevice& d : devs)
+            if (d.id == o.device) cur = &d;
+        std::string preview;
+        switch ((VideoDecoder)o.decoder) {
+        case VideoDecoder::Software: preview = "Software (CPU)"; break;
+        case VideoDecoder::Auto:     preview = "Auto (best available)"; break;
+        case VideoDecoder::Device:
+            preview = cur ? "GPU: " + cur->label : o.device + " (not found \xe2\x80\x94 using Auto)";
+            break;
+        }
+        ImGui::SetNextItemWidth(form_w);
+        if (ImGui::BeginCombo("##vdec", preview.c_str())) {
+            if (ImGui::Selectable("Software (CPU)", o.decoder == (int)VideoDecoder::Software))
+                o.decoder = (int)VideoDecoder::Software;
+            option_tip("libav on the CPU. The thread and damaged-frame options below apply to it.");
+            if (ImGui::Selectable("Auto (best available)", o.decoder == (int)VideoDecoder::Auto))
+                o.decoder = (int)VideoDecoder::Auto;
+            option_tip("The best decoder the machine has: a GPU's where there is one, set for the "
+                       "least delay, else libav. The options below do not apply to a GPU decoder.");
+            for (const VideoDecodeDevice& d : devs) {
+                const std::string item = "GPU: " + d.label + "##" + d.id;
+                if (ImGui::Selectable(item.c_str(), o.decoder == (int)VideoDecoder::Device && o.device == d.id)) {
+                    o.decoder = (int)VideoDecoder::Device;
+                    o.device  = d.id;
+                }
+                option_tip("This GPU's decoder, for H.264 and H.265. Should it not take the "
+                           "stream, or fail to start, the next best is used, as in Auto.");
+            }
+            if (devs.empty())
+                ImGui::TextDisabled("No GPU decoders found by GStreamer");
+            ImGui::EndCombo();
+        }
+    }
+    const bool sw = o.decoder == (int)VideoDecoder::Software;
+
+    ImGui::BeginDisabled(!sw);
+    ImGui::TextDisabled("DECODER THREADS");
+    struct Choice { const char* label; VideoDecodeThreads v; const char* tip; };
+    static const Choice CHOICES[] = {
+        { "1 THREAD##vthr", VideoDecodeThreads::Single,
+          "One decoding thread. The least delay; enough for 1080p on most machines." },
+        { "SLICE##vthr",    VideoDecodeThreads::Slice,
+          "Several threads, each on part of a frame. Adds no delay, but only helps if "
+          "the camera's encoder splits its frames into slices." },
+        { "FRAME##vthr",    VideoDecodeThreads::Frame,
+          "Several threads, each on a whole frame. The most throughput, for 4K or a slow "
+          "CPU, but each thread adds a frame of delay." },
+    };
+    const float bw = (form_w - 8.0f) / 3.0f;
+    for (int i = 0; i < 3; ++i) {
+        if (i) ImGui::SameLine(0, 4);
+        if (ui_grid_button(CHOICES[i].label, { bw, 22.0f }, o.decode_threads == (int)CHOICES[i].v))
+            o.decode_threads = (int)CHOICES[i].v;
+        option_tip(CHOICES[i].tip);
+    }
+    ImGui::Checkbox("Show damaged frames##vopt", &o.show_corrupt);
+    option_tip("After a lost packet, show the smeared picture the decoder makes of it. "
+               "Off, the last good frame is held until the next keyframe instead.");
+    ImGui::EndDisabled();
+
+    ImGui::Spacing();
+    ImGui::TextDisabled("OUTPUT");
+    ImGui::Checkbox("Pace frames to timestamps##vopt", &o.sync);
+    option_tip("Show each frame at its timestamp instead of the moment it is decoded. "
+               "Steadier motion over a jittery link, at the cost of some delay.");
+    ImGui::BeginDisabled(!o.sync);
+    ImGui::Checkbox("Drop late frames##vopt", &o.drop_late);
+    option_tip("While pacing, skip frames that are already too late to show, and let the "
+               "decoder skip ahead, instead of falling further behind. Only with pacing on.");
+    ImGui::EndDisabled();
+
+    ImGui::Spacing();
+    ImGui::BeginDisabled(o == VideoOptions{});
+    if (ui_grid_button("DEFAULTS##vopt", { form_w, 22.0f })) o = VideoOptions{};
+    ImGui::EndDisabled();
+    ImGui::TextDisabled("Applied when the feed connects.");
+
+    set_video_options(o);
 }
 
 // ── Video picking ─────────────────────────────────────────────────────────────
@@ -319,13 +506,25 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
 
     // ── Poll GStreamer bus for errors / EOS ───────────────────────────────────
     {
+        // Said once when a feed is lost, not at every retry: a camera left
+        // switched off would otherwise fill the log every ten seconds.
+        static bool s_lost = false;
         VideoState prev = s_vp.state.load(std::memory_order_acquire);
         video_player_poll(s_vp);
         VideoState cur  = s_vp.state.load(std::memory_order_acquire);
-        if (prev != VideoState::Error && cur == VideoState::Error) {
-            gcs_log("video error: %s", s_vp.error_msg);
+        if (prev != cur && (cur == VideoState::Error || cur == VideoState::Waiting)) {
             delete_texture();
+            if (cur == VideoState::Error)
+                gcs_log("video error: %s", s_vp.error_msg);
+            else if (!s_lost)
+                gcs_log("video lost: %s; reconnecting", s_vp.error_msg);
+            s_lost = s_lost || cur == VideoState::Waiting;
         }
+        if (cur == VideoState::Playing && prev != VideoState::Playing && s_lost) {
+            gcs_log("video back");
+            s_lost = false;
+        }
+        if (cur == VideoState::Idle) s_lost = false;
     }
 
     // ── Header bar — title + mode toggle buttons ──────────────────────────────
@@ -530,37 +729,37 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
                 ImGui::GetWindowDrawList()->AddImage(
                     (ImTextureID)(intptr_t)s_tex_id, p0, p1);
 
-                // Picking is submitted before the stop button so the stop
+                // Picking is submitted before the banner's STOP VIDEO so the
                 // button wins the overlap: ImGui hands hover to the last item
                 // under the cursor, and the picker covers the whole picture.
                 draw_video_picker(vs, sender, p0, p1);
             }
 
-            // Small red stop button — upper-left corner
-            ImGui::SetCursorPos({ 8.0f, UI_HEADER_H + 8.0f });
-            if (ui_solid_button("##stop", { 20.0f, 20.0f },
-                                btn_stop_base(), btn_stop_hov())) {
-                gcs_log("video stream stopped");
-                video_player_stop(s_vp);
-                delete_texture();
-            }
-
         // ── Connecting ────────────────────────────────────────────────────────
-        } else if (state == VideoState::Connecting) {
+        // ── Connecting, or waiting to try again ───────────────────────────────
+        } else if (state == VideoState::Connecting || state == VideoState::Waiting) {
             const ImVec2 wsz = ImGui::GetWindowSize();
-            const char*  msg = "CONNECTING...";
+            char msg[64];
+            if (state == VideoState::Waiting)
+                std::snprintf(msg, sizeof(msg), "RECONNECTING IN %d S", video_player_retry_in_s(s_vp));
+            else
+                std::snprintf(msg, sizeof(msg), "CONNECTING...");
             const ImVec2 tsz = ImGui::CalcTextSize(msg);
             ImGui::SetCursorPos({ (wsz.x - tsz.x) * 0.5f,
                                   (wsz.y - tsz.y) * 0.5f });
             ImGui::TextDisabled("%s", msg);
 
-            // Stop button while connecting
-            ImGui::SetCursorPos({ 8.0f, UI_HEADER_H + 8.0f });
-            if (ui_solid_button("##stop", { 20.0f, 20.0f },
-                                btn_stop_base(), btn_stop_hov())) {
-                gcs_log("video connection cancelled");
-                video_player_stop(s_vp);
+            // Why the last attempt failed, under it, while there is one.
+            if (s_vp.error_msg[0]) {
+                const float wrap_w = std::min(wsz.x - 32.0f, 420.0f);
+                const ImVec2 esz = ImGui::CalcTextSize(s_vp.error_msg, nullptr, false, wrap_w);
+                ImGui::SetCursorPos({ (wsz.x - esz.x) * 0.5f, (wsz.y + tsz.y) * 0.5f + 6.0f });
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap_w);
+                ImGui::TextColored(col_error_alt(), "%s", s_vp.error_msg);
+                ImGui::PopTextWrapPos();
             }
+
+            // Stopping, which also stops the retrying, is STOP VIDEO in the banner.
 
         // ── Idle / Error — configuration form ─────────────────────────────────
         } else {
@@ -568,16 +767,11 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
             const float  form_w = 340.0f;
             const bool   is_err = (state == VideoState::Error);
 
-            // Estimate form height to vertically centre it
-            const float form_h = 22.0f           // protocol tabs
-                                + 4.0f            // spacing
-                                + 22.0f           // url input
-                                + 6.0f            // spacing
-                                + (is_err ? 18.0f + 4.0f : 0.0f)  // error line
-                                + 26.0f;          // connect button
-
+            // Centred on its height as last drawn: it grows when the options
+            // are opened. Never up under the banner when the pane is short.
+            static float s_form_h = 100.0f;
             ImGui::SetCursorPos({ (wsz.x - form_w) * 0.5f,
-                                  (wsz.y - form_h) * 0.5f });
+                                  std::max(UI_HEADER_H + 8.0f, (wsz.y - s_form_h) * 0.5f) });
             ImGui::BeginGroup();
 
             // ── Protocol selector ─────────────────────────────────────────────
@@ -603,6 +797,16 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
             ImGui::InputText("##video_url", s_url_buf, sizeof(s_url_buf));
             ImGui::PopStyleVar();
 
+            // ── Decoder and output options ────────────────────────────────────
+            static bool s_opts_open = false;
+            ImGui::Spacing();
+            const bool customised = video_options() != VideoOptions{};
+            if (ui_grid_button(customised ? "DECODER & OUTPUT  \xc2\xb7  CHANGED###video_opts"
+                                          : "DECODER & OUTPUT###video_opts",
+                               { form_w, 22.0f }, s_opts_open))
+                s_opts_open = !s_opts_open;
+            if (s_opts_open) draw_video_options(form_w);
+
             // ── Error message ─────────────────────────────────────────────────
             if (is_err) {
                 ImGui::Spacing();
@@ -615,12 +819,12 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
             // ── Connect button ────────────────────────────────────────────────
             ImGui::Spacing();
             if (ui_grid_button("CONNECT##video", { form_w, 26.0f })) {
-                std::strncpy(s_vp.url, s_url_buf, sizeof(s_vp.url) - 1);
-                video_player_start(s_vp);
+                start_feed(s_url_buf);
                 gcs_log("video: connecting to %s", s_vp.url);
             }
 
             ImGui::EndGroup();
+            s_form_h = ImGui::GetItemRectSize().y;
         }
 
         // ── Feed banner ───────────────────────────────────────────────────────
@@ -630,6 +834,7 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const char* state_s = (state == VideoState::Playing)    ? "LIVE"
                                 : (state == VideoState::Connecting) ? "ACQUIRING"
+                                : (state == VideoState::Waiting)    ? "RETRYING"
                                 : (state == VideoState::Error)      ? "FAULT"
                                                                     : "STANDBY";
             char meta[128];
@@ -659,6 +864,41 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
                 const ImVec2 c  = { vwp.x + banner_w - mw - 20.0f,
                                     vwp.y + UI_HEADER_H * 0.5f };
                 dl->AddCircleFilled(c, 3.0f, ui_col(g_theme.col_error));
+            }
+
+            // STOP VIDEO, beside the state, whenever there is a feed to stop:
+            // playing, connecting, or waiting to reconnect (it stops the
+            // retrying too). Left of the REC pip's place, so the two never meet.
+            if (state == VideoState::Playing || state == VideoState::Connecting ||
+                state == VideoState::Waiting) {
+                ImFont*      fm    = g_font_micro ? g_font_micro : ImGui::GetFont();
+                const char*  label = "STOP VIDEO";
+                const float  mw    = ui_tracked_width(fm, UI_SZ_MICRO, meta);
+                const float  lw    = ui_tracked_width(fm, UI_SZ_MICRO, label);
+                const ImVec2 bsz   = { lw + 16.0f, UI_HEADER_H - 8.0f };
+                const ImVec2 b0    = { vwp.x + banner_w - mw - 32.0f - bsz.x,
+                                       vwp.y + (UI_HEADER_H - bsz.y) * 0.5f };
+                const ImVec2 b1    = { b0.x + bsz.x, b0.y + bsz.y };
+
+                ImGui::SetCursorScreenPos(b0);
+                const bool hit = ImGui::InvisibleButton("##stop_video", bsz);
+                const bool hov = ImGui::IsItemHovered();
+                if (hov) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    ImGui::SetTooltip(state == VideoState::Playing ? "Stop the feed"
+                                                                   : "Stop connecting to the feed");
+                }
+                const ImU32 red = ui_col(g_theme.col_error);
+                dl->AddRectFilled(b0, b1, ui_col(g_theme.col_error, hov ? 0.30f : 0.12f));
+                dl->AddRect(b0, b1, ui_col(g_theme.col_error, hov ? 1.0f : 0.6f));
+                ui_tracked_text(dl, fm, UI_SZ_MICRO,
+                                { b0.x + 8.0f, vwp.y + (UI_HEADER_H - UI_SZ_MICRO) * 0.5f - 1.0f },
+                                red, label);
+                if (hit) {
+                    gcs_log(state == VideoState::Playing ? "video stream stopped"
+                                                         : "video connection cancelled");
+                    stop_feed();
+                }
             }
         }
     }
@@ -813,20 +1053,13 @@ void gcs_camera_start(const char* url)
         gcs_log("camera: empty url");
         return;
     }
-    if (s_vp.state.load(std::memory_order_acquire) != VideoState::Idle) {
-        video_player_stop(s_vp);
-        delete_texture();
-    }
-    std::strncpy(s_vp.url, url, sizeof(s_vp.url) - 1);
-    s_vp.url[sizeof(s_vp.url) - 1] = '\0';
-    video_player_start(s_vp);
+    start_feed(url);
     gcs_log("camera: connecting to %s", s_vp.url);
 }
 
 void gcs_camera_stop()
 {
-    video_player_stop(s_vp);
-    delete_texture();
+    stop_feed();
 }
 
 bool gcs_camera_snapshot(const char* path)
