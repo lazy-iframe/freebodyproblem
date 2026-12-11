@@ -74,6 +74,7 @@
 #include "backend/mavlink/signing.hpp"
 #include "backend/mavlink/tlog.hpp"
 #include "frontend/source/cache_dir.hpp"
+#include "frontend/source/offline_maps.hpp"
 
 #include <filesystem>
 #include "backend/mcp/mcp_server.hpp"
@@ -669,6 +670,7 @@ int main()
     MavlinkSender::set_gcs_sysid((uint8_t)g_settings.gcs_sysid);
     save_dir_set(g_settings.save_dir);
     Tlog::set_dir(save_dir("tlogs"));
+    offline_maps_set_root(save_dir("offline_maps"));
     g_fleet.set_names(g_settings.vehicle_names);
     Tlog::set_enabled(g_settings.tlog_enabled);
     terrain_set_source(g_settings.terrain_url, (TerrainEncoding)g_settings.terrain_encoding,
@@ -879,6 +881,7 @@ int main()
     audio_shutdown();
     center_view_shutdown();   // stop video pipeline + delete GL texture
     map3d_shutdown();
+    offline_maps_shutdown();
     map_view_shutdown();
     terrain_shutdown();
     ImGui_ImplOpenGL3_Shutdown();

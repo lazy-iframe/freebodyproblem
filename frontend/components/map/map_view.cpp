@@ -180,6 +180,14 @@ static void waiting_for_gps(const MapFrame& f)
 
 using namespace map2d_detail;
 
+bool map_view_center(double& lat, double& lon)
+{
+    if (!g_map.initialized) return false;
+    lat = g_map.center_lat;
+    lon = g_map.center_lon;
+    return true;
+}
+
 void draw_map_view(double lat, double lon, bool has_pos,
                    float heading, bool has_hdg,
                    float win_x, float win_y, float win_w, float win_h,

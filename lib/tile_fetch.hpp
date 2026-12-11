@@ -57,8 +57,8 @@ std::vector<uint8_t> tile_disk_load(const std::string& path);
 // fetched again next time, which is all a cache miss costs.
 void tile_disk_save(const std::string& path, const void* data, size_t size);
 
-// A connection to one tile host: 8 s to connect, 10 s to read, redirects
-// followed, and the given User-Agent, which tile servers' usage policies ask
+// A connection to one tile host, kept open between requests: 8 s to connect,
+// 10 s to read, redirects followed, and the given User-Agent, which tile servers' usage policies ask
 // an app to identify itself by.
 std::unique_ptr<httplib::Client> tile_http_client(const std::string& host,
                                                   const std::string& user_agent);

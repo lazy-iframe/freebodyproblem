@@ -30,12 +30,14 @@
 #include "backend/mavlink/tlog.hpp"
 #include "frontend/components/others/file_dialog.hpp"
 #include "frontend/source/cache_dir.hpp"
+#include "frontend/source/offline_maps.hpp"
 #include "backend/vehicle/vehicle.hpp"
 #include "frontend/source/app_log.hpp"
 #include "imgui.h"
 #include "lib/text.hpp"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -426,6 +428,7 @@ void draw_themes_panel(AppSettings& settings, const std::vector<VehicleChip>& ve
             settings.save_dir = dir;
             save_dir_set(dir);
             Tlog::set_dir(save_dir("tlogs"));
+            offline_maps_set_root(save_dir("offline_maps"));
             settings_save(settings);
             gcs_log("saving to %s", save_dir().c_str());
         };
@@ -447,7 +450,8 @@ void draw_themes_panel(AppSettings& settings, const std::vector<VehicleChip>& ve
         if (file_dialog_poll(DIR_DLG.key, chosen)) apply(chosen);
 
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextDisabled("Telemetry logs go in tlogs/ and video snapshots in snapshots/. "
+        ImGui::TextDisabled("Telemetry logs go in tlogs/, video snapshots in snapshots/ and "
+                            "areas saved for offline use in offline_maps/. "
                             "A log already being written stays where it is.");
         ImGui::PopTextWrapPos();
     }
@@ -713,6 +717,190 @@ void draw_themes_panel(AppSettings& settings, const std::vector<VehicleChip>& ve
             apply();
         }
         ImGui::Spacing();
+    }
+
+    section("OFFLINE MAPS");
+
+    // ── Areas saved for offline use ───────────────────────────────────────────
+    // The imagery of the source applied above and the terrain heights, within a
+    // circle, downloaded now to be flown later without a link. See offline_maps.hpp.
+    {
+        static char   s_name[64]   = {};
+        static double s_lat = 0.0, s_lon = 0.0;
+        static bool   s_seeded     = false;
+        static float  s_radius_km  = 5.0f;
+        static int    s_max_zoom   = 17;
+        static std::string s_delete_id, s_delete_name;
+
+        // The estimate is counted tile by tile, so only when what it counts changes.
+        static OfflineRequest  s_est_for;
+        static OfflineEstimate s_est;
+        static bool            s_est_valid = false;
+
+        const TileSourceConfig source = settings.tile_source();
+        const int zmax = offline_source_max_zoom(source);
+        const int zmin = std::min(10, zmax);
+        s_max_zoom = std::clamp(s_max_zoom, zmin, zmax);
+
+        if (!s_seeded) s_seeded = map_view_center(s_lat, s_lon);
+        if (!s_name[0]) snprintf(s_name, sizeof(s_name), "Area %zu", offline_regions().size() + 1);
+
+        OfflineRequest req;
+        req.name        = s_name;
+        req.lat         = s_lat;
+        req.lon         = s_lon;
+        req.radius_km   = s_radius_km;
+        req.imagery     = source;
+        req.max_zoom    = s_max_zoom;
+        req.terrain_url = settings.terrain_url;
+        req.terrain_enc = (TerrainEncoding)settings.terrain_encoding;
+
+        const char* problem = offline_source_problem(source);
+        const OfflineProgress prog = offline_download_progress();
+
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("Save the map and terrain around a point to fly there without a link. "
+                            "Kept in the save folder until deleted, not in the cache.");
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+
+        ImGui::BeginDisabled(prog.running);
+
+        ImGui::TextDisabled("Name");
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::InputText("##offline_name", s_name, sizeof(s_name));
+
+        ImGui::Spacing();
+        ImGui::TextDisabled("Centre  (latitude, longitude)");
+        const float half = (ImGui::GetContentRegionAvail().x - 4.0f) * 0.5f;
+        ImGui::SetNextItemWidth(half);
+        if (ImGui::InputDouble("##offline_lat", &s_lat, 0.0, 0.0, "%.6f")) {
+            s_lat    = std::clamp(s_lat, -85.0, 85.0);
+            s_seeded = true;
+        }
+        ImGui::SameLine(0, 4);
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::InputDouble("##offline_lon", &s_lon, 0.0, 0.0, "%.6f")) {
+            s_lon    = std::clamp(s_lon, -180.0, 180.0);
+            s_seeded = true;
+        }
+        // The flat map has no centre until it has been shown somewhere.
+        double map_lat, map_lon;
+        const bool map_has_centre = map_view_center(map_lat, map_lon);
+        ImGui::BeginDisabled(!map_has_centre);
+        if (ui_grid_button("USE MAP CENTRE##offline", { -1.0f, 0.0f })) {
+            s_lat    = map_lat;
+            s_lon    = map_lon;
+            s_seeded = true;
+        }
+        ImGui::EndDisabled();
+
+        ImGui::Spacing();
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::SliderFloat("##offline_radius", &s_radius_km, 1.0f, (float)OFFLINE_MAX_RADIUS_KM,
+                           "RADIUS  %.0f KM");
+        s_radius_km = std::clamp(s_radius_km, 0.1f, (float)OFFLINE_MAX_RADIUS_KM);
+
+        // The zoom, and what it means on the ground at the centre.
+        const double m_per_px = 156543.03392 * std::cos(s_lat * 3.14159265358979 / 180.0) /
+                                (double)(1 << s_max_zoom);
+        char zfmt[48];
+        snprintf(zfmt, sizeof(zfmt), "MAX ZOOM  %%d  (~%.1f M/PX)", m_per_px);
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::SliderInt("##offline_zoom", &s_max_zoom, zmin, zmax, zfmt);
+        s_max_zoom = std::clamp(s_max_zoom, zmin, zmax);
+
+        ImGui::EndDisabled();
+
+        const auto same = [](const OfflineRequest& a, const OfflineRequest& b) {
+            return a.lat == b.lat && a.lon == b.lon && a.radius_km == b.radius_km &&
+                   a.max_zoom == b.max_zoom && a.imagery == b.imagery;
+        };
+        // Not while a slider is held: a big area takes tens of ms to count, every frame.
+        if (!s_est_valid || (!same(req, s_est_for) && !ImGui::IsAnyItemActive())) {
+            s_est       = offline_estimate(req);
+            s_est_for   = req;
+            s_est_valid = true;
+        }
+        const int  est_total = s_est.imagery_tiles + s_est.terrain_tiles;
+        const bool too_big   = s_est.imagery_tiles + s_est.terrain_tiles > OFFLINE_MAX_TILES;
+
+        ImGui::Spacing();
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("Map: %s", tile_provider_label(source.provider));
+        if (problem) {
+            ImGui::TextColored(g_theme.col_error, "%s", problem);
+        } else {
+            ImGui::Text("%d map tiles + %d terrain tiles, about %.0f MB", s_est.imagery_tiles,
+                        s_est.terrain_tiles, (double)s_est.bytes / (1024.0 * 1024.0));
+            if (too_big)
+                ImGui::TextColored(g_theme.col_error, "More than %d tiles. Make the radius smaller "
+                                   "or the zoom shallower.", OFFLINE_MAX_TILES);
+            else if (est_total > 30000)
+                ImGui::TextColored(g_theme.col_warning, "A large download: it will take a while, "
+                                   "and heavy use may get the app blocked by the map source.");
+        }
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+
+        if (prog.running) {
+            char t[96];
+            snprintf(t, sizeof(t), "%d / %d  \xc2\xb7  %.0f MB%s", prog.done + prog.failed, prog.total,
+                     (double)prog.bytes / (1024.0 * 1024.0), prog.failed ? "  \xc2\xb7  some failed" : "");
+            ui_progress_bar(t, prog.total ? (float)(prog.done + prog.failed) / (float)prog.total : 0.0f, 8.0f);
+            ImGui::Spacing();
+            if (ui_grid_button("CANCEL##offline", { -1.0f, 0.0f })) offline_download_cancel();
+        } else {
+            // Not until a centre is chosen: 0, 0 is open sea, not a default anyone means.
+            if (!s_seeded) {
+                ImGui::PushTextWrapPos(0.0f);
+                ImGui::TextColored(g_theme.col_warning, "Type a centre, or use the map's once it shows a place.");
+                ImGui::PopTextWrapPos();
+            }
+            ImGui::BeginDisabled(problem != nullptr || too_big || !s_name[0] || !s_seeded);
+            if (ui_grid_button("DOWNLOAD##offline", { -1.0f, 0.0f }) && offline_download_start(req))
+                s_name[0] = 0;   // a fresh name for the next one
+            ImGui::EndDisabled();
+        }
+        if (!prog.running && !prog.result.empty()) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextColored(prog.result_ok ? g_theme.col_ok : g_theme.col_warning, "%s", prog.result.c_str());
+            ImGui::PopTextWrapPos();
+        }
+
+        // ── Saved areas ───────────────────────────────────────────────────────
+        const std::vector<OfflineRegion> regions = offline_regions();
+        ImGui::Spacing();
+        ImGui::TextDisabled(regions.empty() ? "No areas saved" : "Saved areas");
+        for (const OfflineRegion& r : regions) {
+            ImGui::PushID(r.id.c_str());
+            const float del_w = ImGui::CalcTextSize("DELETE").x + 16.0f;
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(r.name.c_str());
+            if (!r.complete) {
+                ImGui::SameLine();
+                ImGui::TextColored(g_theme.col_warning, "INCOMPLETE");
+            }
+            ImGui::SameLine(ImGui::GetContentRegionMax().x - del_w);
+            if (ui_grid_button("DELETE", { del_w, 0.0f })) {
+                s_delete_id   = r.id;
+                s_delete_name = r.name;
+                ImGui::OpenPopup("##confirm_offline_delete");
+            }
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("%.5f, %.5f  \xc2\xb7  %.0f km  \xc2\xb7  zoom %d  \xc2\xb7  %.0f MB",
+                                r.lat, r.lon, r.radius_km, r.max_zoom, (double)r.bytes / (1024.0 * 1024.0));
+            ImGui::TextDisabled("%s%s", r.source.c_str(),
+                                r.failed ? ("  \xc2\xb7  " + std::to_string(r.failed) + " tiles missing").c_str() : "");
+            ImGui::PopTextWrapPos();
+
+            const std::string q = "Delete \"" + s_delete_name + "\" and its tiles?";
+            if (ui_confirm_popup("##confirm_offline_delete", "DELETE OFFLINE AREA", q.c_str(),
+                                 "DELETE", btn_disconnect_base()) == UiConfirm::Confirmed)
+                offline_region_delete(s_delete_id);
+            ImGui::PopID();
+            ImGui::Spacing();
+        }
     }
 
     section("MAP ICONS");

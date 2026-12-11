@@ -59,6 +59,10 @@ constexpr char TERRAIN_DEFAULT_ATTRIBUTION[] =
 // {z} {x} {y}. Tiles must be 256 or 512 px PNG (512 is halved).
 void terrain_set_source(const std::string& url, TerrainEncoding enc, const std::string& attribution);
 
+// The folder this source's tiles are kept in under the terrain cache, and in
+// areas saved for offline use (offline_maps.hpp): empty for the default.
+std::string terrain_cache_subdir(const std::string& url, TerrainEncoding enc);
+
 // The attribution line for the source in use: who made the data, and how far
 // to trust it.
 std::string terrain_attribution();

@@ -33,6 +33,10 @@ void map_view_set_tile_source(const TileSourceConfig& source);
 // refused request. Empty while all is well. Never contains a key.
 std::string map_view_tile_status();
 
+// The point the flat map is centred on, for the settings panel to offer as the
+// centre of an area to save offline. False before the map has been drawn.
+bool map_view_center(double& lat, double& lon);
+
 // How aircraft are drawn: the legacy arrow, a top-down silhouette chosen from
 // each vehicle's MAV_TYPE (the arrow for anything that is not a plane,
 // multicopter or helicopter), or one silhouette for every vehicle.

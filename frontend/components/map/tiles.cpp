@@ -34,6 +34,7 @@
 #include "frontend/components/map/map_view.hpp"
 #include "frontend/components/map/map_internal.hpp"
 #include "frontend/source/cache_dir.hpp"
+#include "frontend/source/offline_maps.hpp"
 
 // The httplib CMake target already defines this; guard so the two definitions
 // (empty here vs. 1 on the command line) do not collide.
@@ -338,7 +339,8 @@ static void fetch_worker()
             if (overlay_tmpl.empty()) return;
             const std::string dir = tile_source_overlay_cache_dir(source);
             DecodedTile over;
-            auto bytes = tile_disk_load(tile_cache_path(dir, key));
+            auto bytes = offline_tile_load(OfflineLayer::Imagery, dir, key.z, key.x, key.y);
+            if (bytes.empty()) bytes = tile_disk_load(tile_cache_path(dir, key));
             if (!bytes.empty() && decode_png(bytes.data(), (int)bytes.size(), over)) {
                 blend_overlay(dt, over);
                 return;
@@ -356,9 +358,11 @@ static void fetch_worker()
             blend_overlay(dt, over);
         };
 
-        // ── Disk cache ────────────────────────────────────────────────────────
+        // ── Saved areas, then the disk cache ──────────────────────────────────
+        // A source that may not be cached cannot have been saved either.
         if (use_disk) {
-            auto cached = tile_disk_load(tile_cache_path(cache_subdir, key));
+            auto cached = offline_tile_load(OfflineLayer::Imagery, cache_subdir, key.z, key.x, key.y);
+            if (cached.empty()) cached = tile_disk_load(tile_cache_path(cache_subdir, key));
             if (!cached.empty()) {
                 DecodedTile dt;
                 dt.key        = key;

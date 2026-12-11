@@ -25,6 +25,7 @@
 
 #include "frontend/source/terrain.hpp"
 #include "frontend/source/cache_dir.hpp"
+#include "frontend/source/offline_maps.hpp"
 #include "frontend/source/tile_source.hpp"
 
 // The httplib CMake target already defines this; guard so the two definitions
@@ -92,6 +93,7 @@ struct Source {
     std::string     url = TERRAIN_DEFAULT_URL;
     TerrainEncoding enc = TerrainEncoding::Terrarium;
     std::string     cache_dir;   // this source's folder
+    std::string     subdir;      // its name under the cache, and in saved areas
     uint64_t        gen = 0;
 };
 
@@ -119,19 +121,11 @@ std::atomic<uint64_t>                   g_gen{0};
 bool                                    g_started = false;
 std::atomic<bool>                       g_running{false};
 
-// Each source caches in a folder of its own: the default where it always
-// has, any other under a name from its URL and encoding, so heights read one
-// way are never read back the other.
 std::string cache_dir_for(const std::string& url, TerrainEncoding enc)
 {
     const std::string base = app_cache_dir("terrain");
-    if (url == TERRAIN_DEFAULT_URL && enc == TerrainEncoding::Terrarium) return base;
-    uint64_t h = 1469598103934665603ull;
-    for (unsigned char c : url) h = (h ^ c) * 1099511628211ull;
-    h = (h ^ (unsigned)enc) * 1099511628211ull;
-    char name[24];
-    snprintf(name, sizeof(name), "%016llx", (unsigned long long)h);
-    return base + "/" + name;
+    const std::string sub  = terrain_cache_subdir(url, enc);
+    return sub.empty() ? base : base + "/" + sub;
 }
 
 std::string cache_path(const Source& s, const Key& k)
@@ -214,7 +208,9 @@ void worker()
         const Key&    k   = job.k;
         const Source& src = job.src;
 
-        const std::vector<uint8_t> cached = tile_disk_load(cache_path(src, k));
+        // An area saved for offline use first, then the cache.
+        std::vector<uint8_t> cached = offline_tile_load(OfflineLayer::Terrain, src.subdir, k.z, k.x, k.y);
+        if (cached.empty()) cached = tile_disk_load(cache_path(src, k));
         if (!cached.empty()) {
             if (auto t = decode(k, src.enc, cached.data(), cached.size())) { finish(k, src.gen, std::move(t)); continue; }
             // A corrupt cache entry: fetch it again.
@@ -240,12 +236,29 @@ void start_locked()
     if (g_started) return;
     g_started = true;
     g_running = true;
-    if (g_src.cache_dir.empty()) g_src.cache_dir = cache_dir_for(g_src.url, g_src.enc);
+    if (g_src.cache_dir.empty()) {
+        g_src.cache_dir = cache_dir_for(g_src.url, g_src.enc);
+        g_src.subdir    = terrain_cache_subdir(g_src.url, g_src.enc);
+    }
     for (int i = 0; i < N_WORKERS; ++i)
         g_workers.emplace_back(worker);
 }
 
 } // namespace
+
+// The default where it has always been, at the top of the cache; any other
+// under a name from its URL and encoding, so heights read one way are never
+// read back the other.
+std::string terrain_cache_subdir(const std::string& url, TerrainEncoding enc)
+{
+    if (url == TERRAIN_DEFAULT_URL && enc == TerrainEncoding::Terrarium) return {};
+    uint64_t h = 1469598103934665603ull;
+    for (unsigned char c : url) h = (h ^ c) * 1099511628211ull;
+    h = (h ^ (unsigned)enc) * 1099511628211ull;
+    char name[24];
+    snprintf(name, sizeof(name), "%016llx", (unsigned long long)h);
+    return name;
+}
 
 std::shared_ptr<const TerrainTile> terrain_tile(int z, int x, int y)
 {
@@ -284,6 +297,7 @@ void terrain_set_source(const std::string& url, TerrainEncoding enc, const std::
     g_src.url       = url;
     g_src.enc       = enc;
     g_src.cache_dir = cache_dir_for(url, enc);
+    g_src.subdir    = terrain_cache_subdir(url, enc);
     g_src.gen       = ++g_gen;
     g_tiles.clear();
     g_queue = {};
