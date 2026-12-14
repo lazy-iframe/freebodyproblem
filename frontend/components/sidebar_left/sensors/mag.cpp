@@ -194,7 +194,7 @@ void draw_mag_section(MavlinkSender* sender, bool connected, bool armed,
         } else {
             // ArduPilot only. PX4 sends no mask; it reports sides instead.
             if (const uint8_t* covered = st().mag.completion_mask()) {
-                draw_coverage_sphere(covered, 190.0f);
+                draw_coverage_sphere(covered, 190.0f, vs);
                 ImGui::Spacing();
             }
 
@@ -241,7 +241,7 @@ void draw_mag_section(MavlinkSender* sender, bool connected, bool armed,
 
         if (const uint8_t* covered = st().mag.completion_mask()) {
             ImGui::Spacing();
-            draw_coverage_sphere(covered, 190.0f);
+            draw_coverage_sphere(covered, 190.0f, vs);
             ImGui::Spacing();
         }
 

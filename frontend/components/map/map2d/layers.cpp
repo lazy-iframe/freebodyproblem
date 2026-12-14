@@ -114,11 +114,12 @@ void draw_trails(const MapFrame& f)
 
 // ── Home ──────────────────────────────────────────────────────────────────────
 // Under the aircraft: a vehicle sitting on its own home must not be
-// hidden by the pad it is standing on.
+// hidden by the pad it is standing on. The active vehicle's only: a pad
+// per aircraft is clutter once there are several.
 void draw_homes(const MapFrame& f)
 {
     in_draw_order(f, [&](const MapVehicle& mv) {
-        if (!mv.has_home) return;
+        if (!mv.active || !mv.has_home) return;
         draw_home(f.dl, f.to_screen(mv.home_lat, mv.home_lon), mv.active);
     });
 }

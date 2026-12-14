@@ -252,7 +252,6 @@ bool map3d_draw(ImDrawList* dl, ImVec2 p0, ImVec2 size, bool hovered,
     dl->AddImage((ImTextureID)(intptr_t)g.color, p0, p1, { 0, 1 }, { 1, 0 });
 
     dl->PushClipRect(p0, p1, true);
-    draw_fence_off(dl, f, scene.fence, active);
     draw_trails(dl, f, *scene.fleet);
     if (scene.mission && !scene.mission->empty()) draw_mission(dl, f, eye, *scene.mission, active);
     if (scene.go && scene.go->has_target) draw_goto_target(dl, f, eye, *scene.go, scene.mission, active);

@@ -232,7 +232,7 @@ void draw_vehicles(ImDrawList* dl, const Frame& f, V3 eye, const std::vector<Map
 {
     const auto one = [&](const MapVehicle& mv) {
         const float A = mv.active ? 1.0f : 0.55f;
-        if (mv.has_home) {
+        if (mv.active && mv.has_home) {   // the active vehicle's home only, as in 2D
             const std::optional<float> g = terrain_amsl(mv.home_lat, mv.home_lon);
             const double h = g ? *g : mv.has_home_alt ? mv.home_alt_amsl : f.href;
             ImVec2 sp;

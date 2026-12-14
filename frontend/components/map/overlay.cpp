@@ -228,14 +228,19 @@ void map_draw_vehicle_tags(ImDrawList* dl, ImVec2 centre, float above, const Map
     // The GCS's word on the ground, not the vehicle's: its AMSL less the
     // terrain data there, so it differs from the vehicle's own "AGL" (above
     // home) wherever home and the ground under it differ.
+    //
+    // Only the active vehicle carries its height and distance from home; with
+    // several aircraft up, a line of numbers under each is clutter. The others
+    // keep only their sysid — and the warning, should one go below terrain.
     char t[80] = "";
     float agl = 0.0f;
-    const std::string home = mv.has_pos ? map_home_distance(&mv, mv.lat, mv.lon) : std::string();
+    const std::string home = mv.has_pos && mv.active ? map_home_distance(&mv, mv.lat, mv.lon)
+                                                     : std::string();
     if (mv.has_pos && mv.has_alt)
         if (const std::optional<float> g = terrain_amsl(mv.lat, mv.lon)) {
             agl = mv.alt_amsl - *g;
-            if (agl < 0.0f) snprintf(t, sizeof(t), "BELOW TERRAIN ~%.0f m", (double)-agl);
-            else            snprintf(t, sizeof(t), "ALT AGL TER ~%.0f m", (double)agl);
+            if (agl < 0.0f)     snprintf(t, sizeof(t), "BELOW TERRAIN ~%.0f m", (double)-agl);
+            else if (mv.active) snprintf(t, sizeof(t), "ALT AGL TER ~%.0f m", (double)agl);
         }
     if (!home.empty()) {
         const size_t len = strlen(t);
@@ -251,7 +256,8 @@ void map_draw_vehicle_tags(ImDrawList* dl, ImVec2 centre, float above, const Map
         bottom -= ts.y + 2.0f;
     }
     char lbl[48];
-    if (mv.name[0]) snprintf(lbl, sizeof(lbl), "(%u) %s", (unsigned)mv.number, mv.name);
+    if (!mv.active) snprintf(lbl, sizeof(lbl), "SYS %u", (unsigned)mv.sysid);
+    else if (mv.name[0]) snprintf(lbl, sizeof(lbl), "(%u) %s", (unsigned)mv.number, mv.name);
     else            snprintf(lbl, sizeof(lbl), "(%u) SYS %u", (unsigned)mv.number, (unsigned)mv.sysid);
     const ImVec2 ls = map_tag_size(lbl);
     map_draw_tag(dl, { centre.x - ls.x * 0.5f, bottom - ls.y * 0.5f }, lbl, col_ok(), A);

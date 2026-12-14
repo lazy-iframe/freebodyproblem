@@ -224,9 +224,8 @@ static bool fence_off(const MapVehicle* active)
 // terrain up to the ceiling — FENCE_ALT_MAX above home. Inclusion zones and the
 // cylinder green, exclusion zones red. Without a ceiling the walls stand
 // FENCE_DEFAULT_H above the ground, so the zone still shows; with one, their
-// tops are drawn too. Off, there are no walls: draw_fence_off() traces the
-// rings on the ground, dotted, instead. Sampled again when the rings or the
-// ceiling have changed.
+// tops are drawn too. Off, nothing is drawn at all. Sampled again when the
+// rings or the ceiling have changed.
 constexpr double FENCE_DEFAULT_H = 60.0;
 
 const BandSet& fence_bands(const FencePlan* zones, const MapVehicle* active,
@@ -279,50 +278,6 @@ const BandSet& fence_bands(const FencePlan* zones, const MapVehicle* active,
             }
     }
     return s_set;
-}
-
-void draw_fence_off(ImDrawList* dl, const Frame& f, const FencePlan* zones,
-                    const MapVehicle* active)
-{
-    if (!fence_off(active)) return;
-    std::vector<FenceRing> rings[2];
-    fence_rings(zones, active, rings);
-
-    constexpr double STEP_M = 25.0;   // about the terrain's own spacing
-    static std::vector<ImVec2> run;   // UI thread only
-    for (int kind = 0; kind < 2; ++kind) {
-        const ImU32 col = ui_col(kind ? g_theme.col_ok : g_theme.col_error, 0.95f);
-        for (const FenceRing& ring : rings[kind]) {
-            // Along the ground, a run at a time: a point without terrain, or behind
-            // the camera, ends one. A ring seen whole is closed.
-            run.clear();
-            bool whole = true;
-            const auto flush = [&] {
-                map_dotted_polyline(dl, run.data(), (int)run.size(), false, col, 2.0f);
-                run.clear();
-            };
-            for (size_t e = 0; e < ring.size(); ++e) {
-                const FenceVertex& a = ring[e];
-                const FenceVertex& b = ring[(e + 1) % ring.size()];
-                const double len = geo_rough_distance_m(a.lat, a.lon, b.lat, b.lon);
-                const int    n   = std::clamp((int)std::ceil(len / STEP_M), 1, 200);
-                for (int k = 0; k < n; ++k) {
-                    const double t   = (double)k / n;
-                    const double lat = a.lat + (b.lat - a.lat) * t, lon = a.lon + (b.lon - a.lon) * t;
-                    ImVec2 s;
-                    const std::optional<float> g = terrain_amsl(lat, lon);
-                    if (g && f.screen(f.world(lat, lon, *g), s)) {
-                        run.push_back(s);
-                    } else {
-                        whole = false;
-                        flush();
-                    }
-                }
-            }
-            if (whole && !run.empty()) run.push_back(run.front());
-            flush();
-        }
-    }
 }
 
 } // namespace map3d_detail

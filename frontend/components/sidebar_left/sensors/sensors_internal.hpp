@@ -93,7 +93,8 @@ using SideState = AccelCalibration::Side;
 void draw_side_checklist(const char* id, const SideState (&sides)[6]);
 
 // coverage_sphere.cpp
-void draw_coverage_sphere(const uint8_t* mask, float height);
+// The vehicle's attitude, when vs has one, turns the drawing; see the file.
+void draw_coverage_sphere(const uint8_t* mask, float height, const VehicleState* vs);
 
 // accel.cpp, gyro.cpp, mag.cpp: one section each
 void draw_accel_section(MavlinkSender* sender, bool connected, bool armed, bool px4,

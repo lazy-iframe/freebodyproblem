@@ -382,10 +382,6 @@ void place_bands(const Frame& f, V3 eye, const BandSet& set, Projection& out);
 const BandSet& mission_bands(const std::vector<MissionItem>& mission, const MapVehicle* active);
 const BandSet& fence_bands(const FencePlan* zones, const MapVehicle* active,
                            const std::vector<MissionItem>* mission);
-// The fence's outlines traced on the ground, dotted, while the active vehicle
-// has it off — what fence_bands() raises as walls while it is on.
-void draw_fence_off(ImDrawList* dl, const Frame& f, const FencePlan* zones,
-                    const MapVehicle* active);
 
 // ── edit.cpp ─────────────────────────────────────────────────────────────────
 

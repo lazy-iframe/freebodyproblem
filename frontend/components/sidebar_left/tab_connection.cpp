@@ -536,6 +536,28 @@ void draw_tab_connection(MavlinkSender* sender,
     static int  tcp_port     = 5760;
     static int  serial_sel   = 0;
     static int  baud_sel     = 3;
+    // The serial port wanted, by name: ports come and go and their order with
+    // them, so an index alone would drift onto another device.
+    static std::string serial_dev;
+
+    static const char* const tab_labels[] = { "SERIAL", "TCP", "UDP" };
+    static const int baud_rates[]         = { 9600, 57600, 115200, 230400, 460800, 921600 };
+    constexpr int N_BAUDS = (int)(sizeof(baud_rates) / sizeof(baud_rates[0]));
+
+    // The form as the last session left it (AppSettings::conn_form), once.
+    static bool s_form_loaded = false;
+    if (!s_form_loaded && settings) {
+        s_form_loaded = true;
+        const AppSettings::ConnectionForm& f = settings->conn_form;
+        conn_tab = std::clamp(f.tab, 0, 2);
+        snprintf(udp_host, sizeof(udp_host), "%s", f.udp_host.c_str());
+        snprintf(tcp_host, sizeof(tcp_host), "%s", f.tcp_host.c_str());
+        udp_port   = f.udp_port;
+        tcp_port   = f.tcp_port;
+        serial_dev = f.serial_device;
+        for (int i = 0; i < N_BAUDS; ++i)
+            if (baud_rates[i] == f.baud) baud_sel = i;
+    }
 
     // Serial port cache — refresh every ~3 s
     static std::vector<SerialPortInfo> s_ports;
@@ -544,13 +566,12 @@ void draw_tab_connection(MavlinkSender* sender,
     if (s_ports_age > 3.0f) {
         s_ports     = list_serial_ports();
         s_ports_age = 0.0f;
-        if (serial_sel >= (int)s_ports.size())
-            serial_sel = 0;
+        serial_sel  = 0;
+        for (int i = 0; i < (int)s_ports.size(); ++i)
+            if (s_ports[i].device == serial_dev) serial_sel = i;
     }
-
-    static const char* const tab_labels[] = { "SERIAL", "TCP", "UDP" };
-    static const int baud_rates[]         = { 9600, 57600, 115200, 230400, 460800, 921600 };
-    constexpr int N_BAUDS = (int)(sizeof(baud_rates) / sizeof(baud_rates[0]));
+    // A CONNECT anywhere on this tab; the form is written to disk after it.
+    bool connected_now = false;
 
     const float tab_w = (ImGui::GetContentRegionAvail().x - 2.0f * 2.0f) / 3.0f;
     for (int i = 0; i < 3; ++i) {
@@ -573,8 +594,10 @@ void draw_tab_connection(MavlinkSender* sender,
                 snprintf(label, sizeof(label), "%s  %s",
                          s_ports[i].device.c_str(),
                          s_ports[i].description.c_str());
-                if (ImGui::Selectable(label, sel))
+                if (ImGui::Selectable(label, sel)) {
                     serial_sel = i;
+                    serial_dev = s_ports[i].device;
+                }
                 if (sel) ImGui::SetItemDefaultFocus();
             }
             ImGui::EndCombo();
@@ -601,6 +624,8 @@ void draw_tab_connection(MavlinkSender* sender,
                     sizeof(conn_out->device) - 1);
             conn_out->baud      = baud_rates[baud_sel];
             conn_out->requested = true;
+            serial_dev    = s_ports[serial_sel].device;
+            connected_now = true;
         }
         ImGui::EndDisabled();
 
@@ -619,6 +644,7 @@ void draw_tab_connection(MavlinkSender* sender,
             strncpy(conn_out->host, tcp_host, sizeof(conn_out->host) - 1);
             conn_out->port      = tcp_port;
             conn_out->requested = true;
+            connected_now = true;
         }
 
     } else {
@@ -636,6 +662,7 @@ void draw_tab_connection(MavlinkSender* sender,
             strncpy(conn_out->host, udp_host, sizeof(conn_out->host) - 1);
             conn_out->port      = udp_port;
             conn_out->requested = true;
+            connected_now = true;
         }
     }
 
@@ -820,6 +847,11 @@ void draw_tab_connection(MavlinkSender* sender,
                                 sizeof(conn_out->device) - 1);
                         conn_out->baud      = p.baud;
                         conn_out->requested = true;
+                        serial_dev = p.device;
+                        for (int b = 0; b < N_BAUDS; ++b)
+                            if (baud_rates[b] == p.baud) baud_sel = b;
+                        for (int s = 0; s < (int)s_ports.size(); ++s)
+                            if (s_ports[s].device == p.device) serial_sel = s;
                     } else if (p.type == 1) {
                         conn_tab = 1;
                         strncpy(tcp_host, p.host.c_str(), sizeof(tcp_host) - 1);
@@ -839,6 +871,7 @@ void draw_tab_connection(MavlinkSender* sender,
                         conn_out->port      = p.port;
                         conn_out->requested = true;
                     }
+                    connected_now = true;
                 }
 
                 ImGui::SameLine(0, 4);
@@ -859,6 +892,20 @@ void draw_tab_connection(MavlinkSender* sender,
                 settings_save(*settings);
             }
         }
+    }
+
+    // The form into the settings every frame, so the save on exit keeps
+    // whatever it held; to disk at once on a CONNECT, like the video feed's URL.
+    if (settings) {
+        AppSettings::ConnectionForm& f = settings->conn_form;
+        f.tab           = conn_tab;
+        f.udp_host      = udp_host;
+        f.udp_port      = udp_port;
+        f.tcp_host      = tcp_host;
+        f.tcp_port      = tcp_port;
+        f.serial_device = serial_dev;
+        f.baud          = baud_rates[baud_sel];
+        if (connected_now) settings_save(*settings);
     }
 
     // Firmware info — shown once AUTOPILOT_VERSION has been received

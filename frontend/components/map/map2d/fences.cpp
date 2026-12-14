@@ -117,28 +117,22 @@ static void draw_fence_shape(ImDrawList* dl, const Project& project,
 }
 
 // The parameter-set fence: a ring around home of FENCE_RADIUS (PX4:
-// GF_MAX_HOR_DIST), amber, labelled with its radius and ceiling. As the zones
-// are: filled and solid while the fence is on, dotted and unfilled while off.
+// GF_MAX_HOR_DIST), amber, labelled with its radius and ceiling. Only while
+// the fence is on (or not yet known to be off): a disabled fence is not drawn.
 template <class Project>
 static void draw_fence_cylinder(ImDrawList* dl, const Project& project,
                                 const MapVehicle& mv)
 {
     const FenceParams& f = mv.fence;
-    if (!mv.has_home || !f.circle_configured()) return;
+    if (!mv.has_home || !f.circle_configured() || f.disabled()) return;
 
     const float  alpha = mv.active ? 1.0f : 0.5f;
     const ImU32  col   = ui_col(g_theme.col_warning, 0.9f * alpha);
     const ImVec2 c     = project(mv.home_lat, mv.home_lon);
     const float  r     = metres_to_px(project, mv.home_lat, mv.home_lon, f.radius_m);
 
-    if (f.disabled()) {
-        static std::vector<ImVec2> ring;   // UI thread only
-        screen_ring(c, r, ring);
-        map_dotted_polyline(dl, ring.data(), (int)ring.size(), true, col, 2.5f);
-    } else {
-        dl->AddCircleFilled(c, r, ui_col(g_theme.col_warning, 0.08f * alpha), 96);
-        dl->AddCircle(c, r, col, 96, 2.5f);
-    }
+    dl->AddCircleFilled(c, r, ui_col(g_theme.col_warning, 0.08f * alpha), 96);
+    dl->AddCircle(c, r, col, 96, 2.5f);
 
     char lbl[64];
     if (f.ceiling_configured())
@@ -162,15 +156,17 @@ void draw_fences(const MapFrame& f)
     ImDrawList* dl = f.dl;
     const auto project = [&f](double plat, double plon) { return f.to_screen(plat, plon); };
 
-    // Uploaded zones (MapFrame::shown_fence()), as the active vehicle has its
-    // fence: on, or known to be off. Unknown — no vehicle, or its parameters not
-    // read yet — is drawn as on.
+    // Uploaded zones (MapFrame::shown_fence()), only while the active vehicle
+    // has its fence on. Unknown — no vehicle, or its parameters not read yet —
+    // counts as on. Known off, they are hidden, except while being edited in
+    // the FENCE view, where they are drawn dotted: planned, not enforced.
     {
         FencePlan downloaded;
-        const FencePlan*  zones  = f.shown_fence(downloaded);
-        const MapVehicle* active = active_vehicle(f.fleet);
-        const bool        off    = active && active->fence.disabled();
-        if (zones)
+        const FencePlan*  zones   = f.shown_fence(downloaded);
+        const MapVehicle* active  = active_vehicle(f.fleet);
+        const bool        off     = active && active->fence.disabled();
+        const bool        editing = f.pick && f.pick->edit_fence;
+        if (zones && (!off || editing))
             for (int si = 0; si < (int)zones->shapes.size(); ++si)
                 draw_fence_shape(dl, project, zones->shapes[si], si + 1,
                                  f.drag_fence && si == s_drag_fence.shape, off);

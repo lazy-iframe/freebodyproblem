@@ -475,6 +475,20 @@ void settings_load(AppSettings& out)
              { "tile_key_custom", &out.tile_key_custom } })
         if (root.contains(name) && root[name].is_string()) *field = root[name].get<std::string>();
 
+    if (root.contains("connection_form") && root["connection_form"].is_object()) {
+        const json& j = root["connection_form"];
+        AppSettings::ConnectionForm& c = out.conn_form;
+        if (j.contains("tab") && j["tab"].is_number_integer())
+            c.tab = std::clamp(j["tab"].get<int>(), 0, 2);
+        for (const auto& [name, field] : { std::pair<const char*, std::string*>
+                 { "udp_host", &c.udp_host }, { "tcp_host", &c.tcp_host },
+                 { "serial_device", &c.serial_device } })
+            if (j.contains(name) && j[name].is_string()) *field = j[name].get<std::string>();
+        for (const auto& [name, field] : { std::pair<const char*, int*>
+                 { "udp_port", &c.udp_port }, { "tcp_port", &c.tcp_port }, { "baud", &c.baud } })
+            if (j.contains(name) && j[name].is_number_integer()) *field = j[name].get<int>();
+    }
+
     if (root.contains("connection_profiles") && root["connection_profiles"].is_array()) {
         for (const auto& jp : root["connection_profiles"]) {
             ConnectionProfile p;
@@ -613,6 +627,16 @@ void settings_save(const AppSettings& s)
         jprofiles.push_back(jp);
     }
     root["connection_profiles"] = jprofiles;
+
+    root["connection_form"] = {
+        { "tab",           s.conn_form.tab },
+        { "udp_host",      s.conn_form.udp_host },
+        { "udp_port",      s.conn_form.udp_port },
+        { "tcp_host",      s.conn_form.tcp_host },
+        { "tcp_port",      s.conn_form.tcp_port },
+        { "serial_device", s.conn_form.serial_device },
+        { "baud",          s.conn_form.baud },
+    };
 
     std::ofstream f(path);
     if (f.is_open()) f << root.dump(2);

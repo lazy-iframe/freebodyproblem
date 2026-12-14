@@ -86,6 +86,20 @@ struct AppSettings {
     // ── Connection profiles ───────────────────────────────────────────────────
     std::vector<ConnectionProfile> connection_profiles;
 
+    // ── Connection form ───────────────────────────────────────────────────────
+    // What the CONNECTION tab's form held when it last connected, or when the
+    // app closed: the chosen tab and each tab's fields, so the next session
+    // opens on the link the operator was using. Never connects by itself.
+    struct ConnectionForm {
+        int         tab      = 2;              // 0 Serial, 1 TCP, 2 UDP
+        std::string udp_host = "0.0.0.0";
+        int         udp_port = 14550;
+        std::string tcp_host = "192.168.1.1";
+        int         tcp_port = 5760;
+        std::string serial_device;             // empty: the first port found
+        int         baud     = 230400;
+    } conn_form;
+
     // ── Audio ─────────────────────────────────────────────────────────────────
     bool  audio_enabled = true;
     float audio_volume  = 0.7f;   // linear 0..1
