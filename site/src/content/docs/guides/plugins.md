@@ -6,7 +6,7 @@ description: Your own code on the button rail, built separately and loaded at st
 Every square button on the rail down the right of the centre column is a
 function in a plugin: a shared library the app loads when it starts. Nothing of
 a plugin is compiled into the app, and a plugin needs nothing of the app's but
-one header, [`fbp_plugin.h`](https://github.com/lazy-iframe/freebodyproblem/blob/main/plugins/fbp_plugin.h).
+one header, [`fbp_plugin.h`](https://github.com/lazy-iframe/freebodyproblem/blob/development/plugins/fbp_plugin.h).
 
 ```cpp
 #include "fbp_plugin.h"

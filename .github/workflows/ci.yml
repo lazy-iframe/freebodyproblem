@@ -4,7 +4,7 @@ on:
   # The website under site/ has its own workflow (site.yml); a change to it
   # alone does not rebuild the application.
   push:
-    branches: [main, macos-compatibility]
+    branches: [development, stable, macos-compatibility]
     paths-ignore:
       - 'site/**'
       - '.github/workflows/site.yml'

@@ -13,7 +13,7 @@ name: Site
 
 on:
   push:
-    branches: [main]
+    branches: [development]
     paths:
       - 'site/**'
       - 'screens/**'

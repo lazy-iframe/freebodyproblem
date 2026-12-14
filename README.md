@@ -4,7 +4,7 @@
 
 
 <p align="center">
-  <a href="https://github.com/lazy-iframe/freebodyproblem/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/lazy-iframe/freebodyproblem/ci.yml?branch=main&style=flat-square&label=integration&labelColor=36441E" alt="integration"></a>
+  <a href="https://github.com/lazy-iframe/freebodyproblem/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/lazy-iframe/freebodyproblem/ci.yml?branch=development&style=flat-square&label=integration&labelColor=36441E" alt="integration"></a>
   <a href="https://github.com/lazy-iframe/freebodyproblem/actions/workflows/cd.yml"><img src="https://img.shields.io/github/actions/workflow/status/lazy-iframe/freebodyproblem/cd.yml?style=flat-square&label=build&labelColor=36441E" alt="build"></a>
   <a href="https://github.com/lazy-iframe/freebodyproblem/releases/latest"><img src="https://img.shields.io/github/v/release/lazy-iframe/freebodyproblem?style=flat-square&label=release&labelColor=36441E&color=ECB94E" alt="release"></a>
   <a href="https://github.com/lazy-iframe/freebodyproblem/releases"><img src="https://img.shields.io/badge/changelog-release%20notes-6E7B55?style=flat-square&labelColor=36441E" alt="changelog"></a>
@@ -1763,7 +1763,7 @@ on macOS and `Documents\freebodyproblem` on Windows, unless `save_dir` names ano
 Nothing clears that folder but you.
 
 Plugins are loaded from the `plugins` folder beside `settings.json`; the app creates it on
-first run and puts its example plugin there. See [plugins/README.md](https://github.com/lazy-iframe/freebodyproblem/blob/main/plugins/README.md).
+first run and puts its example plugin there. See [plugins/README.md](https://github.com/lazy-iframe/freebodyproblem/blob/development/plugins/README.md).
 
 Settings contents:
 - **Active theme**: Selected color scheme

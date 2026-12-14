@@ -26,7 +26,7 @@ on macOS and `Documents\freebodyproblem` on Windows, unless `save_dir` names ano
 Nothing clears that folder but you.
 
 Plugins are loaded from the `plugins` folder beside `settings.json`; the app creates it on
-first run and puts its example plugin there. See [plugins/README.md](https://github.com/lazy-iframe/freebodyproblem/blob/main/plugins/README.md).
+first run and puts its example plugin there. See [plugins/README.md](https://github.com/lazy-iframe/freebodyproblem/blob/development/plugins/README.md).
 
 Settings contents:
 - **Active theme**: Selected color scheme

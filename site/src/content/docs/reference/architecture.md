@@ -101,7 +101,7 @@ the serial handle, drains them.
 
 ## Plugins (`plugins/`)
 - **fbp_plugin.h**: Everything a plugin is built against — a C interface (plain structs and the table of functions the app hands over) with the `GCS_PLUGIN` macros as C++ convenience on top. Nothing here is compiled into the app
-- **example_plugins.cpp**: The example plugin, built as `examples.so` and copied into the user's plugins folder on first run — see [plugins/README.md](https://github.com/lazy-iframe/freebodyproblem/blob/main/plugins/README.md)
+- **example_plugins.cpp**: The example plugin, built as `examples.so` and copied into the user's plugins folder on first run — see [plugins/README.md](https://github.com/lazy-iframe/freebodyproblem/blob/development/plugins/README.md)
 
 ## Shared code (`lib/`)
 Code that more than one part of the app needs and that belongs to none of them. It depends on nothing in `backend/` or `frontend/`, so either may include it; a helper used in only one place stays where it is used.

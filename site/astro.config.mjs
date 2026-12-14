@@ -33,7 +33,7 @@ export default defineConfig({
 				{ icon: 'github', label: 'GitHub', href: 'https://github.com/lazy-iframe/freebodyproblem' },
 			],
 			editLink: {
-				baseUrl: 'https://github.com/lazy-iframe/freebodyproblem/edit/main/site/',
+				baseUrl: 'https://github.com/lazy-iframe/freebodyproblem/edit/development/site/',
 			},
 			customCss: [
 				'@fontsource-variable/geist',

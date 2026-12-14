@@ -161,7 +161,7 @@ Terrain data credits, as [its licence](https://github.com/tilezen/joerd/blob/mas
   courtesy of the U.S. Geological Survey.
 ```
 
-These are also in [`NOTICE`](https://github.com/lazy-iframe/freebodyproblem/blob/main/NOTICE). Terrain data is free to use under these terms, with
+These are also in [`NOTICE`](https://github.com/lazy-iframe/freebodyproblem/blob/development/NOTICE). Terrain data is free to use under these terms, with
 no key. Nothing promises the AWS bucket will stay available, so terrain could stop loading.
 
 :::caution[A planning aid, not a guarantee]
