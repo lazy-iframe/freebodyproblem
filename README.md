@@ -1825,6 +1825,7 @@ Example `settings.json`:
 - Warning system
 - Detachable windows
 - Video AI features
+- RTCM Injection
 
 ## Contributing
 
