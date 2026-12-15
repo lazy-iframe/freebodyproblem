@@ -30,11 +30,11 @@
 #  include <unistd.h>
 #  include <fcntl.h>
 #  include <cerrno>
-#  include <cstring>
 #  define close_socket ::close
 #endif
 
 #include <cstdio>
+#include <system_error>
 
 #include "frontend/source/app_log.hpp"   // gcs_log — thread-safe, see the header
 
@@ -48,13 +48,39 @@ inline bool net_error_is_transient(int e)
 {
     return e == WSAEWOULDBLOCK || e == WSAETIMEDOUT || e == WSAEINTR;
 }
+inline bool connect_in_progress(int e) { return e == WSAEWOULDBLOCK; }
+inline void set_nonblocking(int fd, bool on)
+{
+    u_long mode = on ? 1 : 0;
+    ioctlsocket(fd, FIONBIO, &mode);
+}
 #else
 inline int  last_net_error() { return errno; }
 inline bool net_error_is_transient(int e)
 {
     return e == EAGAIN || e == EWOULDBLOCK || e == EINTR || e == ETIMEDOUT;
 }
+inline bool connect_in_progress(int e) { return e == EINPROGRESS; }
+inline void set_nonblocking(int fd, bool on)
+{
+    const int flags = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, on ? (flags | O_NONBLOCK) : (flags & ~O_NONBLOCK));
+}
 #endif
+
+// Receives return after 200 ms so the link thread can check for shutdown, and
+// a send that cannot complete fails rather than parking that thread; see the
+// note in serial_write(). Winsock takes milliseconds, POSIX a timeval.
+void set_io_timeouts(int fd)
+{
+#ifdef _WIN32
+    const DWORD rcv = 200, snd = 500;
+#else
+    const timeval rcv{0, 200'000}, snd{0, 500'000};
+#endif
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&rcv), sizeof(rcv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&snd), sizeof(snd));
+}
 
 } // namespace
 
@@ -124,26 +150,12 @@ bool Link::open()
         const int rcvbuf = 4 * 1024 * 1024;
         setsockopt(fd_, SOL_SOCKET, SO_RCVBUF,
                    reinterpret_cast<const char*>(&rcvbuf), sizeof(rcvbuf));
-        // Short poll interval so the thread can check for shutdown and timeouts.
-#ifdef _WIN32
-        DWORD tv_ms = 200;
-        setsockopt(fd_, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv_ms, sizeof(tv_ms));
-        DWORD snd_ms = 500;
-        setsockopt(fd_, SOL_SOCKET, SO_SNDTIMEO, (const char*)&snd_ms, sizeof(snd_ms));
-#else
-        timeval tv{0, 200'000};
-        setsockopt(fd_, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        // A send that cannot complete must fail rather than park the link
-        // thread; see the note in serial_write().
-        timeval stv{0, 500'000};
-        setsockopt(fd_, SOL_SOCKET, SO_SNDTIMEO, &stv, sizeof(stv));
-#endif
+        set_io_timeouts(fd_);
         is_stream_ = false;
         return true;
     }
 
     if (cfg_.type == ConnType::TCP) {
-#ifndef _WIN32
         fd_ = (int)socket(PF_INET, SOCK_STREAM, 0);
         if (fd_ < 0) {
             gcs_log("%s: socket() failed", name_.c_str());
@@ -156,10 +168,10 @@ bool Link::open()
         addr.sin_port = htons((uint16_t)cfg_.port);
 
         // Non-blocking connect with a 10 s timeout.
-        int flags = fcntl(fd_, F_GETFL, 0);
-        fcntl(fd_, F_SETFL, flags | O_NONBLOCK);
-        int rc = connect(fd_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
-        if (rc == -1 && errno == EINPROGRESS) {
+        set_nonblocking(fd_, true);
+        int rc  = connect(fd_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
+        int err = (rc == 0) ? 0 : last_net_error();
+        if (rc != 0 && connect_in_progress(err)) {
             fd_set wfds, efds;
             FD_ZERO(&wfds); FD_SET(fd_, &wfds);
             FD_ZERO(&efds); FD_SET(fd_, &efds);
@@ -172,37 +184,27 @@ bool Link::open()
                 status_.store(LinkStatus::Timeout);
                 return false;
             }
-            if (rc < 0 || FD_ISSET(fd_, &efds)) {
-                gcs_log("%s: connect failed", name_.c_str());
-                close_socket(fd_);
-                fd_ = -1;
-                status_.store(LinkStatus::Error);
-                return false;
+            if (rc < 0) {
+                err = last_net_error();
+            } else {
+                // Ready is not the same as connected. Winsock reports a refused
+                // connect through efds and POSIX through wfds; SO_ERROR holds
+                // the outcome on both.
+                err = 0;
+                socklen_t elen = sizeof(err);
+                getsockopt(fd_, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&err), &elen);
             }
-            // Verify the connection actually succeeded.
-            int err = 0; socklen_t elen = sizeof(err);
-            getsockopt(fd_, SOL_SOCKET, SO_ERROR, &err, &elen);
-            if (err != 0) {
-                gcs_log("%s: connect error: %s", name_.c_str(), strerror(err));
-                close_socket(fd_);
-                fd_ = -1;
-                status_.store(LinkStatus::Error);
-                return false;
-            }
-        } else if (rc != 0) {
-            gcs_log("%s: connect failed", name_.c_str());
+        }
+        if (err != 0) {
+            gcs_log("%s: connect failed: %s", name_.c_str(),
+                    std::system_category().message(err).c_str());
             close_socket(fd_);
             fd_ = -1;
             status_.store(LinkStatus::Error);
             return false;
         }
-        // Restore blocking with a 200 ms receive timeout.
-        fcntl(fd_, F_SETFL, flags);
-        timeval tv{0, 200'000};
-        setsockopt(fd_, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        timeval stv{0, 500'000};
-        setsockopt(fd_, SOL_SOCKET, SO_SNDTIMEO, &stv, sizeof(stv));
-#endif
+        set_nonblocking(fd_, false);
+        set_io_timeouts(fd_);
         is_stream_ = true;
         return true;
     }

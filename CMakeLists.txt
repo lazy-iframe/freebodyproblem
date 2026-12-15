@@ -795,9 +795,13 @@ if(WIN32)
             DESTINATION ${CMAKE_INSTALL_BINDIR}
             FILES_MATCHING PATTERN "*.dll")
 
+    # gstpython hosts plugins written in Python and links python3xx.dll, which
+    # the SDK does not ship, so GStreamer warns that it can't be loaded.
+    # Nothing here uses it.
     install(DIRECTORY "${_gst_root}/lib/gstreamer-1.0/"
             DESTINATION lib/gstreamer-1.0
-            FILES_MATCHING PATTERN "*.dll")
+            FILES_MATCHING PATTERN "*.dll"
+            PATTERN "gstpython.dll" EXCLUDE)
 
     # Only the two runtime libraries. The rest of OpenSSL's bin/ is optional
     # providers and test engines — ossltest, p_test, dasync, padlock — which

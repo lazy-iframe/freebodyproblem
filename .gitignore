@@ -14,3 +14,6 @@ frontend/components/sidebar_left/mavlink_field_catalog_generated.hpp
 # Python bytecode
 __pycache__/
 *.pyc
+
+# flight logs, written to the working directory when run from the repo
+/tlogs/
