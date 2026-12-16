@@ -287,7 +287,7 @@ void draw_attitude_ball(const VehicleState& vs, float size, float text_size,
         const ImVec2 p0 = ImGui::GetCursorScreenPos();
         const ImVec2 c  = { p0.x + size * 0.5f, p0.y + size * 0.5f };
         if (tapes)
-            dl->AddRect(p0, { p0.x + size, p0.y + size }, ui_col(g_theme.separator), 0.0f, 0, 1.0f);
+            dl->AddRect(p0, { p0.x + size, p0.y + size }, ui_col(g_theme.separator), ui_round_tile(), 0, 1.0f);
         else
             dl->AddCircle(c, size * 0.45f, ui_col(g_theme.separator), 0, 1.0f);
         ImFont*     fm = g_font_micro ? g_font_micro : ImGui::GetFont();

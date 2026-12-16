@@ -70,6 +70,7 @@ void draw_ekf_bars(const VehicleState& vs, float bar_h, bool small_labels)
     const float BAR_H = bar_h;
     constexpr float GAP   = 3.0f;
     const float bar_w = (avail_w - GAP * (N - 1)) / N;
+    const float bar_rnd = ui_rounded() ? 3.0f : 0.0f;
 
     for (int i = 0; i < N; ++i) {
         const float x   = p0.x + i * (bar_w + GAP);
@@ -82,10 +83,10 @@ void draw_ekf_bars(const VehicleState& vs, float bar_h, bool small_labels)
         const float val = estimated
             ? std::max(0.0f, std::min(bars[i].value, 1.0f)) : 0.0f;
 
-        dl->AddRectFilled({x, p0.y}, {x + bar_w, p0.y + BAR_H}, ekf_bg());
+        dl->AddRectFilled({x, p0.y}, {x + bar_w, p0.y + BAR_H}, ekf_bg(), bar_rnd);
 
         if (!estimated) {
-            dl->AddRect({x, p0.y}, {x + bar_w, p0.y + BAR_H}, ekf_outline());
+            dl->AddRect({x, p0.y}, {x + bar_w, p0.y + BAR_H}, ekf_outline(), bar_rnd);
             const ImVec2 dsz = text_size("-");
             dl->AddText(fnt, fsz, { x + (bar_w - dsz.x) * 0.5f,
                                     p0.y + (BAR_H - dsz.y) * 0.5f }, ekf_label(), "-");
@@ -111,9 +112,9 @@ void draw_ekf_bars(const VehicleState& vs, float bar_h, bool small_labels)
         dl->AddRectFilled(
             {x,         p0.y + BAR_H - fill_h},
             {x + bar_w, p0.y + BAR_H},
-            fill_col);
+            fill_col, bar_rnd);
 
-        dl->AddRect({x, p0.y}, {x + bar_w, p0.y + BAR_H}, ekf_outline());
+        dl->AddRect({x, p0.y}, {x + bar_w, p0.y + BAR_H}, ekf_outline(), bar_rnd);
 
         // Centred label below the bar
         const char* lbl = bars[i].label;
@@ -336,7 +337,7 @@ void draw_flight_section(const std::vector<FlightTarget>& targets, bool name_tar
         ui_tab_heading("FLIGHT", any_connected ? nullptr : "(no link)");
     }
 
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   ui_round_control());
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, FRAME_BORDER_NORMAL);
     ImGui::PushStyleColor(ImGuiCol_Border, col_border_tab());
     ImGui::BeginDisabled(!any_connected);
@@ -555,7 +556,7 @@ void draw_tab_flight(MavlinkSender* sender, const VehicleState* vs)
         }
 
         ImGui::PushStyleColor(ImGuiCol_ChildBg, bg_child_dark());
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   FRAME_ROUNDING_SM);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   ui_round_control());
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, FRAME_BORDER_NORMAL);
         ImGui::PushStyleColor(ImGuiCol_Border, col_separator());
         if (ImGui::BeginChild("##srv_list", { -1.0f, avail_h }, false)) {
@@ -638,7 +639,7 @@ void draw_tab_flight(MavlinkSender* sender, const VehicleState* vs)
 
         const float aux_list_h = ImGui::GetContentRegionAvail().y;
         ImGui::PushStyleColor(ImGuiCol_ChildBg, bg_child_dark());
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   FRAME_ROUNDING_SM);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   ui_round_control());
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, FRAME_BORDER_NORMAL);
         ImGui::PushStyleColor(ImGuiCol_Border, col_separator());
         if (ImGui::BeginChild("##aux_list", { -1.0f, aux_list_h }, false)) {

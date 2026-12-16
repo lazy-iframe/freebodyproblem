@@ -85,14 +85,18 @@ void draw_plugin_rail(const VehicleState& vs, MavlinkSender* sender,
     // the video — opaque enough that a bright frame cannot wash out the
     // captions. In its own column there is nothing behind it to show through.
     ImVec4 bg = panel_bg();
-    if (floating) bg.w = 0.86f;
+    if (floating) bg = ui_popup_bg({ bg.x, bg.y, bg.z, 0.86f });
 
-    ImGui::SetNextWindowPos ({ x, y }, ImGuiCond_Always);
-    ImGui::SetNextWindowSize({ w, h }, ImGuiCond_Always);
+    ImVec2 pos = { x, y }, size = { w, h };
+    ui_panel_inset(pos, size);
+    w = size.x;
+    h = size.y;
+    ImGui::SetNextWindowPos (pos,  ImGuiCond_Always);
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, bg);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,     { 0.0f, 0.0f });
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,    0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,  0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,    ui_round_panel());
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,  ui_rounded() ? 1.0f : 0.0f);
 
     const ImGuiWindowFlags flags =
         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
@@ -100,10 +104,12 @@ void draw_plugin_rail(const VehicleState& vs, MavlinkSender* sender,
         ImGuiWindowFlags_NoScrollWithMouse;
 
     if (ImGui::Begin("##plugin_rail", nullptr, flags)) {
+        if (floating) ui_glass_window(0.60f);
+
         // Left edge, drawn as a seam so the rail has a visible boundary against
         // whatever is beside or behind it. A panel with no edge reads as part
-        // of the picture.
-        {
+        // of the picture. In Rounded it is a card, with an edge all round.
+        if (!ui_rounded()) {
             const ImVec2 wp = ImGui::GetWindowPos();
             ImGui::GetWindowDrawList()->AddLine(
                 { wp.x + 0.5f, wp.y }, { wp.x + 0.5f, wp.y + h },
@@ -121,16 +127,18 @@ void draw_plugin_rail(const VehicleState& vs, MavlinkSender* sender,
             ImFont*      fm = g_font_micro ? g_font_micro : ImGui::GetFont();
             const ImVec2 p1 = { wp.x + w, wp.y + RAIL_HEADER_H };
 
-            dl->AddRectFilled(wp, p1, ui_col_strip());
+            dl->AddRectFilled(wp, p1, ui_col_strip(), ui_round_panel(),
+                              ImDrawFlags_RoundCornersTop);
             dl->AddLine({ wp.x, p1.y - 0.5f }, { p1.x, p1.y - 0.5f },
                         ui_col_seam(), 1.0f);
-            dl->AddRectFilled({ wp.x + 4.0f, wp.y + 5.0f },
-                              { wp.x + 6.0f, p1.y - 5.0f },
+            const float tx = wp.x + (ui_rounded() ? 8.0f : 4.0f);   // clear of the round corner
+            dl->AddRectFilled({ tx, wp.y + 5.0f },
+                              { tx + 2.0f, p1.y - 5.0f },
                               ui_col(plugin_accent()));
 
             const char* title = "PLUGINS";
             ui_tracked_text(dl, fm, UI_SZ_MICRO,
-                            { wp.x + 12.0f,
+                            { tx + 8.0f,
                               wp.y + (RAIL_HEADER_H - UI_SZ_MICRO) * 0.5f - 1.0f },
                             ui_col(plugin_accent()), title);
         }

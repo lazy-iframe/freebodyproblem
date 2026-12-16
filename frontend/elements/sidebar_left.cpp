@@ -40,13 +40,15 @@ void draw_sidebar_left(MavlinkSender* sender, const VehicleState* vs,
 {
     const GcsLayout l = GcsLayout::compute();
 
-    ImGui::SetNextWindowPos ({ l.left_x, l.top     }, ImGuiCond_Always);
-    ImGui::SetNextWindowSize({ l.left_w, l.total_h }, ImGuiCond_Always);
+    ImVec2 pos = { l.left_x, l.top }, size = { l.left_w, l.total_h };
+    ui_panel_inset(pos, size);
+    ImGui::SetNextWindowPos (pos,  ImGuiCond_Always);
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, bg_sidebar_left());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,  { 6.0f, 8.0f });
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,    { 4.0f, 4.0f });
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,  FRAME_ROUNDING_MD);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,  ui_round_control());
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ui_round_panel());
 
     const ImGuiWindowFlags flags =
         ImGuiWindowFlags_NoTitleBar          |
@@ -63,7 +65,7 @@ void draw_sidebar_left(MavlinkSender* sender, const VehicleState* vs,
     }
 
     // Right-edge border line (seam between sidebar and center panel)
-    {
+    if (!ui_rounded()) {
         ImDrawList*  dl = ImGui::GetWindowDrawList();
         const ImVec2 wp = ImGui::GetWindowPos();
         dl->AddLine({ wp.x + l.left_w, wp.y }, { wp.x + l.left_w, wp.y + l.total_h },
@@ -89,10 +91,11 @@ void draw_sidebar_left(MavlinkSender* sender, const VehicleState* vs,
         };
         constexpr int TAB_COUNT = (int)(sizeof(tabs) / sizeof(tabs[0]));
 
-        const float btn_w = (ImGui::GetContentRegionAvail().x - 2.0f) * 0.5f;
+        const float gap   = ui_rounded() ? 4.0f : 2.0f;
+        const float btn_w = (ImGui::GetContentRegionAvail().x - gap) * 0.5f;
 
         for (int i = 0; i < TAB_COUNT; ++i) {
-            if (i % 2 == 1) ImGui::SameLine(0, 2);
+            if (i % 2 == 1) ImGui::SameLine(0, gap);
             if (ui_tab_button(tabs[i].label, { btn_w, 28.0f }, selected == tabs[i].id))
                 selected = tabs[i].id;
         }

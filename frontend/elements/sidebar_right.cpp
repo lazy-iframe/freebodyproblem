@@ -43,12 +43,14 @@ void draw_sidebar_right(const VehicleState& vs,
     }
     const GcsLayout l = GcsLayout::compute();
 
-    ImGui::SetNextWindowPos ({ l.right_x, l.top    }, ImGuiCond_Always);
-    ImGui::SetNextWindowSize({ l.right_w, l.total_h }, ImGuiCond_Always);
+    ImVec2 pos = { l.right_x, l.top }, size = { l.right_w, l.total_h };
+    ui_panel_inset(pos, size);
+    ImGui::SetNextWindowPos (pos,  ImGuiCond_Always);
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, panel_bg());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,  { 8.0f, 8.0f });
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,    { 6.0f, 4.0f });
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ui_round_panel());
 
     const ImGuiWindowFlags flags =
         ImGuiWindowFlags_NoTitleBar  |
@@ -57,7 +59,7 @@ void draw_sidebar_right(const VehicleState& vs,
         ImGuiWindowFlags_NoScrollbar;
 
     if (ImGui::Begin("##sidebar_right", nullptr, flags)) {
-        {
+        if (!ui_rounded()) {
             ImDrawList*  dl = ImGui::GetWindowDrawList();
             const ImVec2 wp = ImGui::GetWindowPos();
             dl->AddLine({ wp.x, wp.y }, { wp.x, wp.y + l.total_h },
@@ -240,11 +242,11 @@ void draw_map_overlay(const VehicleState& vs, bool hud_tapes)
     // different place. The seam is kept at full strength so the block still has
     // an edge against whatever imagery is under it.
     const auto fade = [](ImVec4 c, float a) { c.w *= a; return c; };
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, fade(g_theme.bg_panel, 0.62f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui_popup_bg(fade(g_theme.bg_panel, 0.62f)));
     ImGui::PushStyleColor(ImGuiCol_Border,   fade(g_theme.separator, 0.9f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,   { PAD, PAD });
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,     { 6.0f, 4.0f });
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,  0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,  ui_round_panel());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
 
     const ImGuiWindowFlags flags =
@@ -253,6 +255,7 @@ void draw_map_overlay(const VehicleState& vs, bool hud_tapes)
         ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNavFocus;
 
     if (ImGui::Begin("##map_overlay", nullptr, flags)) {
+        ui_glass_window(0.50f);   // clearer than a dialog: there is a map to see
         // ── Attitude ─────────────────────────────────────────────────────────
         ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32_BLACK_TRANS);
         if (ImGui::BeginChild("##ov_hud", { 0.0f, hud_h }, false,

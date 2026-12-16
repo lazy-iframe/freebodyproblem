@@ -70,7 +70,7 @@ static bool begin_map_window(float win_x, float win_y, float win_w, float win_h)
     ImGui::SetNextWindowSize({win_w, win_h}, ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, bg_map());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,  {0.0f, 0.0f});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ui_round_panel());
 
     constexpr ImGuiWindowFlags FLAGS =
         ImGuiWindowFlags_NoTitleBar       | ImGuiWindowFlags_NoResize |
@@ -91,6 +91,7 @@ static bool begin_map_window(float win_x, float win_y, float win_w, float win_h)
 
 static void end_map_window()
 {
+    ui_panel_round_picture(ImGui::GetWindowPos(), ImGui::GetWindowSize());
     ImGui::End();
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor();

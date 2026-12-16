@@ -104,8 +104,8 @@ static void draw_joystick_button_grid(int count, int cols, const JoystickProfile
         const int  owner = joy_virtual_of_button(profile, i);
         const bool bound = owner >= 0 || profile.buttons[i].usable();
 
-        dl->AddRectFilled(a, b, down ? ui_col_accent() : ui_col_well());
-        dl->AddRect(a, b, down ? ui_col_accent() : ui_col_seam());
+        dl->AddRectFilled(a, b, down ? ui_col_accent() : ui_col_well(), ui_round_control());
+        dl->AddRect(a, b, down ? ui_col_accent() : ui_col_seam(), ui_round_control());
 
         char num[8];
         snprintf(num, sizeof(num), "%d", i + 1);

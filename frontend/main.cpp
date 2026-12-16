@@ -94,6 +94,7 @@
 #endif
 #include "frontend/source/theme.hpp"
 #include "frontend/components/others/crt_overlay.hpp"
+#include "frontend/components/others/glass.hpp"
 #include "frontend/source/vehicle_ui_state.hpp"
 #include "frontend/components/others/ui_kit.hpp"
 #include "frontend/elements/topbar.hpp"
@@ -649,7 +650,7 @@ int main()
 
 #ifdef __APPLE__
     // Before the zoom, so the window never shows a default grey bar.
-    const ImVec4 tb0 = g_theme.bg_topbar;
+    const ImVec4 tb0 = ui_topbar_bg();
     macos_match_titlebar(window, tb0.x, tb0.y, tb0.z);
 #endif
     // On macOS this is the green button's zoom: the window fills the screen
@@ -685,6 +686,13 @@ int main()
         g_theme = ThemeVars{};
         g_settings.active_theme = THEME_BUILTIN_NAME;
     }
+    g_ui_rounded  = g_settings.rounded;
+    g_ui_glass    = g_settings.glass;
+    g_ui_radius   = g_settings.corner_radius;
+    g_ui_blur     = g_settings.glass_blur;
+    g_ui_clear    = g_settings.glass_transparency;
+    g_ui_edge     = g_settings.glass_refraction;
+    g_ui_glass_ok = glass_init();
     apply_global_theme(ImGui::GetStyle());
 
 #ifdef GCS_FONT_PATH
@@ -764,6 +772,7 @@ int main()
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
         crt_begin_frame(g_settings);
+        glass_begin_frame();
 
         render_ui();
 
@@ -796,8 +805,8 @@ int main()
 
 #ifdef __APPLE__
         // Follows a theme change; a no-op otherwise.
-        macos_match_titlebar(window, g_theme.bg_topbar.x, g_theme.bg_topbar.y,
-                             g_theme.bg_topbar.z);
+        const ImVec4 tb = ui_topbar_bg();
+        macos_match_titlebar(window, tb.x, tb.y, tb.z);
 #endif
 
         if (g_close_req)
@@ -864,9 +873,11 @@ int main()
         int fb_w, fb_h;
         glfwGetFramebufferSize(window, &fb_w, &fb_h);
         glViewport(0, 0, fb_w, fb_h);
-        glClearColor(g_theme.bg_panel.x, g_theme.bg_panel.y, g_theme.bg_panel.z, 1.0f);
+        // In Rounded this is the backdrop the panels are laid out on.
+        const ImVec4 back = ui_rounded() ? g_theme.bg_topbar : g_theme.bg_panel;
+        glClearColor(back.x, back.y, back.z, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        glass_render(ImGui::GetDrawData(), fb_w, fb_h);
         glfwSwapBuffers(window);
     }
 
@@ -886,6 +897,7 @@ int main()
     map3d_shutdown();
     offline_maps_shutdown();
     map_view_shutdown();
+    glass_shutdown();
     terrain_shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();

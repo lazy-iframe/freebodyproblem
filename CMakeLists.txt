@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.13)
 # assets/Info.plist.in. Has to be set before project(); ignored elsewhere.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(freebodyproblem VERSION 0.9.4 LANGUAGES CXX)
+project(freebodyproblem VERSION 0.9.5 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -495,6 +495,7 @@ add_executable(freebodyproblem MACOSX_BUNDLE
     frontend/components/sidebar_left/mavlink_field_catalog_generated.cpp
     frontend/components/others/sidebar_themes.cpp
     frontend/components/others/crt_overlay.cpp
+    frontend/components/others/glass.cpp
     frontend/elements/center_view.cpp
     frontend/components/others/splash_screen.cpp
     frontend/source/video_player.cpp

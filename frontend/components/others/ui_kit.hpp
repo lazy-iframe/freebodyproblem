@@ -29,6 +29,9 @@
 //     left, dim right-aligned metadata, hairline underneath
 //   • readouts are label-over-value: tiny tracked olive label, bright value
 //   • everything is boxed with 1 px seams — no rounding, no gradients
+//
+// The Rounded look keeps the first two and drops the third: see the note on it
+// in theme.hpp.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── Fonts (loaded in main.cpp; never null after font_kit_init) ───────────────
@@ -104,7 +107,25 @@ void ui_panel_header_at(ImDrawList* dl, ImVec2 p0, float width,
                         float right_reserve = 0.0f);
 
 // 1 px seam rectangle.
-void ui_frame(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImU32 col);
+void ui_frame(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImU32 col, float rounding = 0.0f);
+
+// ── Panels as cards (Rounded look) ────────────────────────────────────────────
+//
+// A panel's place in the layout, less the gap round it. Does nothing in Simple,
+// nor to a panel as wide as the screen: those run to its edges in both looks.
+void ui_panel_inset(ImVec2& pos, ImVec2& size);
+
+// Whether a panel of this width was made a card by ui_panel_inset().
+bool ui_panel_is_card(float width);
+
+// For a card filled by a picture, which ImGui does not cut to the window's
+// rounding: paints the backdrop over its corners, and its edge on top. Call
+// last in the window.
+void ui_panel_round_picture(ImVec2 pos, ImVec2 size);
+
+// Between Begin and End of a window that floats over the picture: frosted glass
+// behind it in the Glass look. Give its WindowBg ui_popup_bg().
+void ui_glass_window(float tint);
 
 // ── Readouts ─────────────────────────────────────────────────────────────────
 
@@ -160,7 +181,9 @@ bool ui_solid_button(const char* label, ImVec2 size, ImVec4 fill, ImVec4 fill_ho
 bool ui_tinted_button(const char* label, ImVec2 size, ImVec4 tint, ImVec4 tint_dim,
                       float caption_size = UI_SZ_BODY);
 
-bool ui_tab_button(const char* label, ImVec2 size, bool active);
+// `on_strip`: it lies on a header strip, which is the idle plate's own colour,
+// so there it takes the well's instead.
+bool ui_tab_button(const char* label, ImVec2 size, bool active, bool on_strip = false);
 
 // ── Progress ─────────────────────────────────────────────────────────────────
 //

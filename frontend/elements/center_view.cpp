@@ -97,7 +97,6 @@ static bool s_swarm_video = false;
 // this is the one place that computes it.
 static float s_map_x = 0.0f, s_map_y = 0.0f, s_map_w = 0.0f, s_map_h = 0.0f;
 
-static constexpr float HEADER_H = CENTER_HEADER_H;
 
 // The mode on screen, which a narrow screen can overrule: it has no room for
 // MAP + VIDEO and shows the map in its place — fullscreen, which keeps the left
@@ -500,7 +499,7 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
     const float pane_w = (full || map_full) ? band_w : l.center_w;
     // A narrow layout has no rail column, but fullscreen floats the rail over
     // the feed regardless, at its usual width.
-    const float rail_w = full ? PLUGIN_RAIL_W : l.plugin_w;
+    const float rail_w = full ? PLUGIN_RAIL_W + ui_panel_gap() : l.plugin_w;
     const float rail_x = full ? band_x + band_w - rail_w : l.plugin_x;
     const CenterMode mode = shown_mode(l);
 
@@ -526,6 +525,8 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
         }
         if (cur == VideoState::Idle) s_lost = false;
     }
+
+    const float HEADER_H = center_header_h();
 
     // ── Header bar — title + mode toggle buttons ──────────────────────────────
     // Spans the whole middle band (video + plugin rail), not just the video, so
@@ -595,12 +596,19 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
                                                 : "SENSOR FEED / CARTOGRAPH";
             // The strip runs on under the buttons; only the title stops. It
             // is placed where ui_panel_header_at() would put it.
-            ui_panel_header_at(dl, { wp.x, wp.y }, band_w, nullptr, nullptr,
-                               1.0f, HEADER_H);
+            // In Rounded it has the same gap round it as the cards below.
+            const float  g = ui_panel_gap() * 0.5f;
+            const ImVec2 hp = { wp.x + g, wp.y + g };
+            ui_panel_header_at(dl, hp, band_w - g * 2.0f, nullptr, nullptr,
+                               1.0f, HEADER_H - g * 2.0f);
+            // Edged as they are too: on a light theme strip and backdrop are one colour.
+            if (ui_rounded())
+                ui_frame(dl, hp, { wp.x + band_w - g, wp.y + HEADER_H - g },
+                         ImGui::GetColorU32(ImGuiCol_Border), ui_round_control());
             ImFont* fm = g_font_micro ? g_font_micro : ImGui::GetFont();
             dl->PushClipRect(wp, { wp.x + btns_x - 6.0f, wp.y + HEADER_H }, true);
             ui_tracked_text(dl, fm, UI_SZ_MICRO,
-                            { wp.x + 12.0f, wp.y + (HEADER_H - UI_SZ_MICRO) * 0.5f - 1.0f },
+                            { hp.x + 12.0f, wp.y + (HEADER_H - UI_SZ_MICRO) * 0.5f - 1.0f },
                             ui_col_accent(), title);
             dl->PopClipRect();
         }
@@ -608,7 +616,8 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
         for (int i = 0; i < N; ++i) {
             ImGui::SetCursorPos({ btns_x + i * (BTN_W + BTN_GAP),
                                   (HEADER_H - BTN_H) * 0.5f });
-            if (ui_tab_button(btn_labels[i], { BTN_W, BTN_H }, mode == btn_modes[i])) {
+            if (ui_tab_button(btn_labels[i], { BTN_W, BTN_H }, mode == btn_modes[i],
+                              /*on_strip=*/true)) {
                 // Pressing a mode button while that mode is already showing is
                 // its fullscreen toggle; any other button drops out of both.
                 // Narrow, the fullscreens are all there is, so the buttons only
@@ -675,6 +684,13 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
             map_r = sp.map;
         }
     }
+    // Rounded's cards. Their windows, and what is drawn in them, all work from
+    // these two rectangles.
+    for (LayoutRect* r : { &vid_r, &map_r }) {
+        ImVec2 pos = { r->x, r->y }, size = { r->w, r->h };
+        ui_panel_inset(pos, size);
+        *r = { pos.x, pos.y, size.x, size.y };
+    }
     const float vid_w = vid_r.w, vid_h = vid_r.h;
 
     // ── Video window ──────────────────────────────────────────────────────────
@@ -683,7 +699,7 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
     ImGui::SetNextWindowSize({ vid_w,  vid_h       }, ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, bg_video());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,  { 0.0f, 0.0f });
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ui_round_panel());
 
     const ImGuiWindowFlags win_flags =
         ImGuiWindowFlags_NoTitleBar          |
@@ -793,7 +809,7 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
             // ── URL input ─────────────────────────────────────────────────────
             ImGui::Spacing();
             ImGui::SetNextItemWidth(form_w);
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, FRAME_ROUNDING_SM);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ui_round_control());
             ImGui::InputText("##video_url", s_url_buf, sizeof(s_url_buf));
             ImGui::PopStyleVar();
 
@@ -889,8 +905,10 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
                                                                    : "Stop connecting to the feed");
                 }
                 const ImU32 red = ui_col(g_theme.col_error);
-                dl->AddRectFilled(b0, b1, ui_col(g_theme.col_error, hov ? 0.30f : 0.12f));
-                dl->AddRect(b0, b1, ui_col(g_theme.col_error, hov ? 1.0f : 0.6f));
+                dl->AddRectFilled(b0, b1, ui_col(g_theme.col_error, hov ? 0.30f : 0.12f),
+                                  ui_round_control());
+                dl->AddRect(b0, b1, ui_col(g_theme.col_error, hov ? 1.0f : 0.6f),
+                            ui_round_control());
                 ui_tracked_text(dl, fm, UI_SZ_MICRO,
                                 { b0.x + 8.0f, vwp.y + (UI_HEADER_H - UI_SZ_MICRO) * 0.5f - 1.0f },
                                 red, label);
@@ -901,6 +919,7 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
                 }
             }
         }
+        ui_panel_round_picture(ImGui::GetWindowPos(), ImGui::GetWindowSize());
     }
     ImGui::End();
     ImGui::PopStyleVar(2);

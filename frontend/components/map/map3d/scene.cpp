@@ -223,7 +223,7 @@ void render_scene(const Frame& f, V3 eye, double range, int fb_w, int fb_h,
         // The bare mesh in the theme's label colour: the grid in it, the
         // surface a darker shade — olive on Tactical, amber on Retro Amber,
         // green on Matrix. A light theme's labels are dark greys, made for a
-        // pale panel; it keeps Tactical's olive.
+        // pale panel; it takes an olive instead.
         const ImVec4 l = map_theme_is_light() ? ImVec4{ 0.706f, 0.776f, 0.561f, 1.0f } : g_theme.col_log;
         gl3::Uniform3f(g.u_mesh_line, l.x, l.y, l.z);
         gl3::Uniform3f(g.u_mesh_fill, l.x * 0.6f, l.y * 0.6f, l.z * 0.6f);

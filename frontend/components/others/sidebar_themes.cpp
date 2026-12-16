@@ -66,9 +66,16 @@ static bool theme_card(const std::string& name, const ThemeVars& t,
     const ImVec2 p0 = ImGui::GetItemRectMin();
     const ImVec2 p1 = ImGui::GetItemRectMax();
 
-    dl->AddRectFilled(p0, p1, ui_col(t.bg_panel));
-    dl->AddRectFilled({ p0.x, p0.y + 4.0f }, { p1.x, p0.y + 22.0f }, ui_col(t.bg_child_dark));
-    dl->AddRectFilled(p0, { p1.x, p0.y + 4.0f }, ui_col(t.accent));
+    const float rnd = ui_round_tile();
+    dl->AddRectFilled(p0, p1, ui_col(t.bg_panel), rnd);
+    if (ui_rounded()) {
+        // No accent bar along the top: 4 px of it cannot follow the corners.
+        dl->AddRectFilled(p0, { p1.x, p0.y + 22.0f }, ui_col(t.bg_child_dark), rnd,
+                          ImDrawFlags_RoundCornersTop);
+    } else {
+        dl->AddRectFilled({ p0.x, p0.y + 4.0f }, { p1.x, p0.y + 22.0f }, ui_col(t.bg_child_dark));
+        dl->AddRectFilled(p0, { p1.x, p0.y + 4.0f }, ui_col(t.accent));
+    }
 
     // EDITED sits top-right, and the name is clipped short of it.
     float name_right = p1.x - 8.0f;
@@ -90,7 +97,8 @@ static bool theme_card(const std::string& name, const ThemeVars& t,
     const ImVec4 chips[] = { t.col_data, t.col_ok, t.col_warning, t.col_error };
     for (int i = 0; i < 4; ++i) {
         const ImVec2 c0 = { p0.x + 8.0f + i * 14.0f, p1.y - 20.0f };
-        dl->AddRectFilled(c0, { c0.x + 10.0f, c0.y + 10.0f }, ui_col(chips[i]));
+        dl->AddRectFilled(c0, { c0.x + 10.0f, c0.y + 10.0f }, ui_col(chips[i]),
+                          ui_rounded() ? 5.0f : 0.0f);
     }
 
     const char* kind = builtin ? "BUILT-IN" : "CUSTOM";
@@ -99,9 +107,9 @@ static bool theme_card(const std::string& name, const ThemeVars& t,
                     ui_col(t.col_log), kind);
 
     if (active)
-        dl->AddRect(p0, p1, ui_col(g_theme.accent), 0.0f, 0, 2.0f);
+        dl->AddRect(p0, p1, ui_col(g_theme.accent), rnd, 0, 2.0f);
     else
-        dl->AddRect(p0, p1, hov ? ui_col(g_theme.accent, 0.6f) : ui_col_seam());
+        dl->AddRect(p0, p1, hov ? ui_col(g_theme.accent, 0.6f) : ui_col_seam(), rnd);
 
     if (hov)
         ImGui::SetTooltip(builtin ? "%s \xe2\x80\x94 built-in theme" : "%s \xe2\x80\x94 your theme",
@@ -1138,6 +1146,68 @@ void draw_themes_panel(AppSettings& settings, const std::vector<VehicleChip>& ve
 
     section("APPEARANCE");
 
+    // ── Look ──────────────────────────────────────────────────────────────────
+    // Shape and surface, whatever the app is coloured: in force at once, and kept.
+    {
+        const float w = (ImGui::GetContentRegionAvail().x - CARD_GAP) * 0.5f;
+        const auto pick = [&](const char* label, bool& live, bool& saved, bool value) {
+            if (!ui_tab_button(label, { w, 28.0f }, live == value) || live == value) return;
+            live = saved = value;
+            apply_global_theme(ImGui::GetStyle());
+            settings_save(settings);
+        };
+        pick("SIMPLE##look", g_ui_rounded, settings.rounded, false);
+        ImGui::SameLine(0, CARD_GAP);
+        pick("ROUNDED##look", g_ui_rounded, settings.rounded, true);
+
+        // In force as they are dragged, saved on release. Ctrl-click to type.
+        const auto slider = [&](const char* id, float& live, float& saved, float scale,
+                                float lo, float hi, float def, const char* fmt, const char* unit) {
+            float v = live * scale;
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ImGui::SliderFloat(id, &v, lo * scale, hi * scale, fmt, ImGuiSliderFlags_AlwaysClamp)) {
+                live = saved = std::round(v) / scale;
+                apply_global_theme(ImGui::GetStyle());
+            }
+            if (ImGui::IsItemDeactivatedAfterEdit()) settings_save(settings);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+                ImGui::SetTooltip("Default %.0f%s", (double)(def * scale), unit);
+            return ImGui::IsItemActive();
+        };
+        ImGui::BeginDisabled(!ui_rounded());
+        slider("##radius", g_ui_radius, settings.corner_radius, 1.0f, UI_RADIUS_MIN, UI_RADIUS_MAX,
+               UI_RADIUS_DEFAULT, "CORNER RADIUS  %.0f PX", " px");
+        ImGui::EndDisabled();
+
+        ImGui::BeginDisabled(!g_ui_glass_ok);
+        pick("SOLID##look", g_ui_glass, settings.glass, false);
+        ImGui::SameLine(0, CARD_GAP);
+        pick("GLASS##look", g_ui_glass, settings.glass, true);
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled(!ui_glass());
+        bool dragging = slider("##blur", g_ui_blur, settings.glass_blur, 100.0f, 0.0f, 1.0f,
+                               UI_BLUR_DEFAULT, "BLUR STRENGTH  %.0f%%", "%");
+        dragging |= slider("##clear", g_ui_clear, settings.glass_transparency, 100.0f, 0.0f,
+                           UI_CLEAR_MAX, UI_CLEAR_DEFAULT, "TRANSPARENCY  %.0f%%", "%");
+        dragging |= slider("##edge", g_ui_edge, settings.glass_refraction, 100.0f, 0.0f, 1.0f,
+                           UI_EDGE_DEFAULT, "EDGE REFRACTION  %.0f%%", "%");
+        ImGui::EndDisabled();
+        // Nothing else on screen need be glass, so there is a piece to judge by.
+        if (dragging && ImGui::BeginTooltip()) {
+            ImGui::Dummy({ 260.0f, 40.0f });
+            ImGui::TextUnformatted("  Dialogs will look like this.");
+            ImGui::Dummy({ 260.0f, 40.0f });
+            ImGui::EndTooltip();
+        }
+
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("%s", g_ui_glass_ok
+            ? "Glass: dialogs, menus and tooltips are see-through. Both work with any theme."
+            : "Glass is not available on this graphics driver.");
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+    }
+
     // ── Theme cards ───────────────────────────────────────────────────────────
     static std::string s_pending;   // theme asked for while the active one is edited
     {
@@ -1357,7 +1427,7 @@ void draw_themes_panel(AppSettings& settings, const std::vector<VehicleChip>& ve
 
             if (ImGui::CollapsingHeader("BACKGROUNDS")) {
                 c4("Panel",            g_theme.bg_panel);
-                c4("Top Bar",          g_theme.bg_topbar);
+                c4("Backdrop",         g_theme.bg_topbar);
                 c4("Left Sidebar",     g_theme.bg_sidebar_left);
                 c4("Video",            g_theme.bg_video);
                 c4("Map Backdrop",     g_theme.bg_map);

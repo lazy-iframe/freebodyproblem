@@ -305,6 +305,19 @@ void settings_load(AppSettings& out)
     if (root.contains("map_icon_style") && root["map_icon_style"].is_number_integer())
         out.map_icon_style = std::clamp(root["map_icon_style"].get<int>(), 0, 4);
 
+    if (root.contains("rounded") && root["rounded"].is_boolean())
+        out.rounded = root["rounded"].get<bool>();
+    if (root.contains("glass") && root["glass"].is_boolean())
+        out.glass = root["glass"].get<bool>();
+    if (root.contains("corner_radius") && root["corner_radius"].is_number())
+        out.corner_radius = std::clamp(root["corner_radius"].get<float>(), UI_RADIUS_MIN, UI_RADIUS_MAX);
+    if (root.contains("glass_blur") && root["glass_blur"].is_number())
+        out.glass_blur = std::clamp(root["glass_blur"].get<float>(), 0.0f, 1.0f);
+    if (root.contains("glass_transparency") && root["glass_transparency"].is_number())
+        out.glass_transparency = std::clamp(root["glass_transparency"].get<float>(), 0.0f, UI_CLEAR_MAX);
+    if (root.contains("glass_refraction") && root["glass_refraction"].is_number())
+        out.glass_refraction = std::clamp(root["glass_refraction"].get<float>(), 0.0f, 1.0f);
+
     if (root.contains("crt_scanlines") && root["crt_scanlines"].is_boolean())
         out.crt_scanlines = root["crt_scanlines"].get<bool>();
     if (root.contains("crt_scanline_strength") && root["crt_scanline_strength"].is_number())
@@ -562,6 +575,12 @@ void settings_save(const AppSettings& s)
     root["hud_tapes_swarm"]  = s.hud_tapes_swarm;
     root["ui_font"]               = s.ui_font;
     root["map_icon_style"]        = s.map_icon_style;
+    root["rounded"]               = s.rounded;
+    root["glass"]                 = s.glass;
+    root["corner_radius"]         = s.corner_radius;
+    root["glass_blur"]            = s.glass_blur;
+    root["glass_transparency"]    = s.glass_transparency;
+    root["glass_refraction"]      = s.glass_refraction;
     root["crt_scanlines"]         = s.crt_scanlines;
     root["crt_scanline_strength"] = s.crt_scanline_strength;
     root["crt_vignette"]          = s.crt_vignette;

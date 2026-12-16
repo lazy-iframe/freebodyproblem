@@ -125,7 +125,7 @@ void draw_tab_mavlink(MavlinkSender* sender,
                   [](const Row& a, const Row& b) { return a.id < b.id; });
 
         ImGui::PushStyleColor(ImGuiCol_ChildBg,  bg_child_dark());
-        ImGui::PushStyleVar  (ImGuiStyleVar_FrameRounding,   FRAME_ROUNDING_SM);
+        ImGui::PushStyleVar  (ImGuiStyleVar_FrameRounding,   ui_round_control());
         ImGui::PushStyleVar  (ImGuiStyleVar_FrameBorderSize, FRAME_BORDER_NORMAL);
         ImGui::PushStyleColor(ImGuiCol_Border,   col_separator());
 
@@ -253,7 +253,7 @@ void draw_tab_mavlink(MavlinkSender* sender,
     // ── Request message panel ─────────────────────────────────────────────────
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_ChildBg, bg_child_dark());
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   FRAME_ROUNDING_SM);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   ui_round_control());
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, FRAME_BORDER_NORMAL);
     ImGui::PushStyleColor(ImGuiCol_Border, col_border_form());
     if (ImGui::BeginChild("##mavreq", { -1.0f, REQ_H }, true)) {
@@ -282,7 +282,7 @@ void draw_tab_mavlink(MavlinkSender* sender,
         ImGui::TextDisabled("Hz");
 
         ImGui::SameLine(0, 8);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, FRAME_ROUNDING_SM);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ui_round_control());
         if (!can_send) ImGui::BeginDisabled();
         if (ui_grid_button("SEND##mavreq", { -1.0f, 0.0f })) {
             // Convert Hz to interval_us:

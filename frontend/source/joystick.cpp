@@ -900,11 +900,11 @@ void draw_joystick_live_banner()
     const ImGuiIO& io = ImGui::GetIO();
     const ImVec2   size { 340.0f, 34.0f };
     // Below the centre view's VIDEO / MAP tabs, which sit just under the top bar.
-    ImGui::SetNextWindowPos({ (io.DisplaySize.x - size.x) * 0.5f, TOPBAR_H + 30.0f });
+    ImGui::SetNextWindowPos({ (io.DisplaySize.x - size.x) * 0.5f, TOPBAR_H + center_header_h() });
     ImGui::SetNextWindowSize(size);
 
     const ImVec4 warn = g_theme.col_warning;
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, g_theme.bg_topbar);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui_popup_bg(g_theme.bg_topbar));
     ImGui::PushStyleColor(ImGuiCol_Border,   warn);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,    { 8.0f, 5.0f });
@@ -914,6 +914,7 @@ void draw_joystick_live_banner()
         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
         ImGuiWindowFlags_NoNav;
     if (ImGui::Begin("##joystick_live", nullptr, flags)) {
+        ui_glass_window(0.80f);   // a warning: nearly solid
         // Every frame: clicking the map or a sidebar raises that window, and
         // this must not end up underneath it.
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());

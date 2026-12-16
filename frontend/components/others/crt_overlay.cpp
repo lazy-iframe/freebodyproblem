@@ -61,7 +61,8 @@ void crt_begin_frame(const AppSettings& settings)
     s_strength = settings.crt_scanline_strength;
 }
 
-void crt_box_scanlines(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImVec4 fill)
+void crt_box_scanlines(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImVec4 fill,
+                       float rounding)
 {
     if (!s_lines || !dl) return;
     constexpr int ROW = 2;   // px: a line, then a gap as tall
@@ -80,7 +81,18 @@ void crt_box_scanlines(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImVec4 fill)
         // gaps, left as the box drew them.
         const int   band = (int)y / ROW;
         const float end  = std::min((float)((band + 1) * ROW), y1);
-        if (!(band & 1)) dl->AddRectFilled({ x0, y }, { x1, end }, line);
+        if (!(band & 1)) {
+            // How far the corner's arc has cut in, at the end of the row nearer
+            // the box's edge.
+            const float edge = std::min(y - p0.y, p1.y - end);
+            float in = 0.0f;
+            if (edge < rounding) {
+                const float up = rounding - edge;
+                in = std::ceil(rounding - std::sqrt(rounding * rounding - up * up));
+            }
+            if (x1 - in > x0 + in)
+                dl->AddRectFilled({ x0 + in, y }, { x1 - in, end }, line);
+        }
         y = end;
     }
 }

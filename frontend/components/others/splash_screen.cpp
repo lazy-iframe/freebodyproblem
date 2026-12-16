@@ -17,6 +17,7 @@
 
 
 #include "frontend/components/others/splash_screen.hpp"
+#include "frontend/components/others/glass.hpp"
 #include "frontend/source/theme.hpp"
 
 #define _USE_MATH_DEFINES
@@ -26,7 +27,9 @@ static constexpr float SPLASH_DURATION = 5.0f;
 static constexpr float FADE_IN_SECS    = 0.35f;
 static constexpr float FADE_OUT_START  = 4.2f;
 static constexpr float SPLASH_W        = 520.0f;
-static constexpr float SPLASH_H        = 262.0f;
+static constexpr float SPLASH_H        = 282.0f;
+static constexpr float DIAGRAM_Y       = 157.0f;   // the CG, from the panel's top; leaves the
+                                                   // weight arrow's label clear of the bar
 static constexpr float S               = 0.62f;   // diagram scale
 
 // Semantic physics colors — fixed regardless of theme (these represent forces)
@@ -158,23 +161,28 @@ bool draw_splash_screen(float elapsed, ImFont* title_font)
 
     ImGuiIO& io = ImGui::GetIO();
     const float W = io.DisplaySize.x, H = io.DisplaySize.y;
-    const float wpx = (W - SPLASH_W) * .5f;
-    const float wpy = (H - SPLASH_H) * .5f;
+    const float wpx = floorf((W - SPLASH_W) * .5f);
+    const float wpy = floorf((H - SPLASH_H) * .5f);
     const float cx  = wpx + SPLASH_W * .5f;
-    const float cy  = wpy + SPLASH_H * .60f;
+    const float cy  = wpy + DIAGRAM_Y;
 
     // Draw everything onto the foreground list — always on top, no z-order fights
     ImDrawList* dl = ImGui::GetForegroundDrawList();
 
-    // Dim overlay
-    dl->AddRectFilled({0.f, 0.f}, {W, H},
-                      IM_COL32(0, 0, 0, (int)(160.f * alpha)));
-
-    // Panel background + border
-    dl->AddRectFilled({wpx, wpy}, {wpx+SPLASH_W, wpy+SPLASH_H},
-                      tv(g_theme.bg_panel));
+    // Dimmed screen and panel, shaped and surfaced as a dialog is. The glass
+    // is painted under this list, dimming included — less of it, as behind a
+    // dialog, or there would be nothing left to see through the pane.
+    const float round = ui_round_dialog();
+    if (ui_glass()) {
+        glass_mark_list(dl, {wpx, wpy}, {SPLASH_W, SPLASH_H}, round, .45f * alpha, alpha);
+    } else {
+        dl->AddRectFilled({0.f, 0.f}, {W, H},
+                          IM_COL32(0, 0, 0, (int)(160.f * alpha)));
+        dl->AddRectFilled({wpx, wpy}, {wpx+SPLASH_W, wpy+SPLASH_H},
+                          tv(g_theme.bg_panel), round);
+    }
     dl->AddRect({wpx, wpy}, {wpx+SPLASH_W, wpy+SPLASH_H},
-                tv(g_theme.panel_border, alpha), 0.f, 0, 1.f);
+                tv(g_theme.panel_border, alpha), round, 0, 1.f);
 
     // ── Title + subtitle ──────────────────────────────────────────────────────
     const char* TITLE = "FREE BODY PROBLEM";

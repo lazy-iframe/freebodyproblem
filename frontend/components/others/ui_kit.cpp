@@ -18,6 +18,7 @@
 
 #include "frontend/components/others/ui_kit.hpp"
 #include "frontend/components/others/crt_overlay.hpp"
+#include "frontend/components/others/glass.hpp"
 #include "backend/vehicle/vehicle.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -97,10 +98,52 @@ void ui_tracked_text(ImDrawList* dl, ImFont* font, float size, ImVec2 pos,
 
 // ── Panel chrome ─────────────────────────────────────────────────────────────
 
-void ui_frame(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImU32 col)
+void ui_frame(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImU32 col, float rounding)
 {
-    dl->AddRect(p0, p1, col, 0.0f, 0, 1.0f);
+    dl->AddRect(p0, p1, col, rounding, 0, 1.0f);
 }
+
+// ── Panels as cards ──────────────────────────────────────────────────────────
+
+bool ui_panel_is_card(float width)
+{
+    return ui_rounded() && width < ImGui::GetIO().DisplaySize.x - 1.0f;
+}
+
+void ui_panel_inset(ImVec2& pos, ImVec2& size)
+{
+    if (!ui_panel_is_card(size.x)) return;
+    const float g = ui_panel_gap() * 0.5f;
+    pos.x  += g;        pos.y  += g;
+    size.x -= g * 2.0f; size.y -= g * 2.0f;
+}
+
+void ui_panel_round_picture(ImVec2 pos, ImVec2 size)
+{
+    if (!ui_panel_is_card(size.x)) return;
+    ImDrawList*  dl  = ImGui::GetWindowDrawList();
+    const float  r   = ui_round_panel();
+    const ImU32  bg  = ui_col(g_theme.bg_topbar);
+    const ImVec2 end = { pos.x + size.x, pos.y + size.y };
+    constexpr float PI = 3.14159265f;
+
+    dl->PushClipRect(pos, end, false);
+    for (int i = 0; i < 4; ++i) {
+        // Round the corners from the top left: the corner itself, then the arc
+        // across it. Wound clockwise, as the concave fill needs.
+        const bool   right  = i == 1 || i == 2, low = i >= 2;
+        const ImVec2 corner = { right ? end.x : pos.x, low ? end.y : pos.y };
+        const ImVec2 c      = { corner.x + (right ? -r : r), corner.y + (low ? -r : r) };
+        const float  a0     = PI + (float)i * PI * 0.5f;
+        dl->PathLineTo(corner);
+        dl->PathArcTo(c, r, a0 + PI * 0.5f, a0);
+        dl->PathFillConcave(bg);
+    }
+    ui_frame(dl, pos, end, ImGui::GetColorU32(ImGuiCol_Border), r);
+    dl->PopClipRect();
+}
+
+void ui_glass_window(float tint) { glass_mark_window(tint); }
 
 void ui_panel_header_at(ImDrawList* dl, ImVec2 p0, float width,
                         const char* title, const char* right_meta,
@@ -108,18 +151,24 @@ void ui_panel_header_at(ImDrawList* dl, ImVec2 p0, float width,
 {
     const ImVec2 p1 = { p0.x + width, p0.y + height };
 
-    dl->AddRectFilled(p0, p1, ui_col(g_theme.bg_child_dark, bg_alpha));
-    dl->AddLine({ p0.x, p1.y - 0.5f }, { p1.x, p1.y - 0.5f }, ui_col_seam(), 1.0f);
+    // Rounded: a rounded strip with no hairline. One laid over a picture is
+    // translucent and runs to its edges, so it stays square.
+    const bool strip = bg_alpha >= 1.0f;
+    dl->AddRectFilled(p0, p1, ui_col(g_theme.bg_child_dark, bg_alpha),
+                      strip ? ui_round_control() : 0.0f);
+    if (!ui_rounded())
+        dl->AddLine({ p0.x, p1.y - 0.5f }, { p1.x, p1.y - 0.5f }, ui_col_seam(), 1.0f);
 
     ImFont* fm = g_font_micro ? g_font_micro : ImGui::GetFont();
     const float ty = p0.y + (height - UI_SZ_MICRO) * 0.5f - 1.0f;
 
-    // Amber tick marking the head of the strip.
-    dl->AddRectFilled({ p0.x + 4.0f, p0.y + 5.0f },
-                      { p0.x + 6.0f, p1.y - 5.0f }, ui_col_accent());
+    // Amber tick marking the head of the strip, in from a card's round corner.
+    const float tx = p0.x + (ui_rounded() && !strip ? 8.0f : 4.0f);
+    dl->AddRectFilled({ tx, p0.y + 5.0f },
+                      { tx + 2.0f, p1.y - 5.0f }, ui_col_accent());
 
     if (title)
-        ui_tracked_text(dl, fm, UI_SZ_MICRO, { p0.x + 12.0f, ty },
+        ui_tracked_text(dl, fm, UI_SZ_MICRO, { tx + 8.0f, ty },
                         ui_col_accent(), title);
 
     if (right_meta && *right_meta) {
@@ -127,7 +176,7 @@ void ui_panel_header_at(ImDrawList* dl, ImVec2 p0, float width,
         ui_tracked_text(dl, fm, UI_SZ_MICRO, { p1.x - right_reserve - mw - 8.0f, ty },
                         ui_col_label(), right_meta);
     }
-    crt_box_scanlines(dl, p0, p1, g_theme.bg_child_dark);
+    crt_box_scanlines(dl, p0, p1, g_theme.bg_child_dark, strip ? ui_round_control() : 0.0f);
 }
 
 void ui_panel_header(const char* title, const char* right_meta, float right_reserve)
@@ -174,10 +223,11 @@ void ui_readout_tile(ImDrawList* dl, ImVec2 p0, ImVec2 p1,
                      ImU32 value_col, bool hovered,
                      float value_size)
 {
-    dl->AddRectFilled(p0, p1, hovered ? ui_col_strip() : ui_col_well());
-    ui_frame(dl, p0, p1, hovered ? ui_col_accent() : ui_col_seam());
+    dl->AddRectFilled(p0, p1, hovered ? ui_col_strip() : ui_col_well(), ui_round_tile());
+    ui_frame(dl, p0, p1, hovered ? ui_col_accent() : ui_col_seam(), ui_round_tile());
     ui_readout(dl, p0, p1, label, value, value_col, value_size);
-    crt_box_scanlines(dl, p0, p1, hovered ? g_theme.bg_child_dark : g_theme.bg_child_darker);
+    crt_box_scanlines(dl, p0, p1, hovered ? g_theme.bg_child_dark : g_theme.bg_child_darker,
+                      ui_round_tile());
 }
 
 void ui_status_block(ImDrawList* dl, ImVec2 p0, ImVec2 p1,
@@ -197,12 +247,12 @@ void ui_status_block(ImDrawList* dl, ImVec2 p0, ImVec2 p1,
             bg = { fill.x * 0.12f + p.x * 0.88f, fill.y * 0.12f + p.y * 0.88f,
                    fill.z * 0.12f + p.z * 0.88f, 1.0f };
         }
-        dl->AddRectFilled(p0, p1, ui_col(bg));
-        ui_frame(dl, p0, p1, ui_col(fill, 0.9f));
+        dl->AddRectFilled(p0, p1, ui_col(bg), ui_round_tile());
+        ui_frame(dl, p0, p1, ui_col(fill, 0.9f), ui_round_tile());
         text_col = ui_col(fill);
         box      = bg;
     } else {
-        dl->AddRectFilled(p0, p1, ui_col(fill));
+        dl->AddRectFilled(p0, p1, ui_col(fill), ui_round_tile());
         text_col = ui_col(g_theme.col_active_text);
     }
 
@@ -211,7 +261,7 @@ void ui_status_block(ImDrawList* dl, ImVec2 p0, ImVec2 p1,
                     { p0.x + (p1.x - p0.x - tw) * 0.5f,
                       p0.y + (p1.y - p0.y - text_size) * 0.5f },
                     text_col, text, UI_TRACK * 1.6f);
-    crt_box_scanlines(dl, p0, p1, box);
+    crt_box_scanlines(dl, p0, p1, box, ui_round_tile());
 }
 
 // ── Controls ─────────────────────────────────────────────────────────────────
@@ -221,21 +271,24 @@ void ui_status_block(ImDrawList* dl, ImVec2 p0, ImVec2 p1,
 void ui_push_popup_frame()
 {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, g_theme.bg_panel);
-    ImGui::PushStyleColor(ImGuiCol_Border,  ui_col(g_theme.accent, 0.55f));
+    // ImGui rounds a modal as a window and every other popup as a popup.
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ui_round_dialog());
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,  ui_round_dialog());
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, ui_popup_bg(g_theme.bg_panel));
+    ImGui::PushStyleColor(ImGuiCol_Border,  ui_col(g_theme.accent, 0.28f));
 }
 
 void ui_pop_popup_frame()
 {
     ImGui::PopStyleColor(2);
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(3);
 }
 
 void ui_push_dialog_style()
 {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,     { 20.0f, 18.0f });
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,       {  8.0f, 10.0f });
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,     0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,     ui_round_control());
     ui_push_popup_frame();
 }
 
@@ -476,9 +529,11 @@ static bool ui_plate_button(const char* label, ImVec2 size,
     const ImVec4 seam_idle = tint ? tint->seam_idle : g_theme.separator;
     const ImVec4 seam_hot  = tint ? tint->seam_hot  : g_theme.accent;
 
-    dl->AddRectFilled(p0, p1, ui_col(fill, a));
+    const float rnd = std::min(ui_round_control(), std::min(size.x, size.y) * 0.5f);
+    dl->AddRectFilled(p0, p1, ui_col(fill, a), rnd);
     ui_frame(dl, p0, p1, (hovered || pinned) ? ui_col(seam_hot, a)
-                                             : ui_col(seam_idle, 0.9f * a));
+                                             : ui_col(seam_idle, 0.6f * a),
+             rnd);
 
     // A plated fill carries the caption itself, so a tint would fight the
     // contrast pick — the ACK flashes and the engaged red land here too.
@@ -493,9 +548,17 @@ static bool ui_plate_button(const char* label, ImVec2 size,
     // In the colour the button reads as: its fill, or for a tinted one — a
     // dark plate whose colour is all in its seam and caption — the tint.
     crt_box_scanlines(dl, p0, p1,
-                      (tint && !on_plate) ? (hovered ? tint->seam_hot : tint->seam_idle) : fill);
+                      (tint && !on_plate) ? (hovered ? tint->seam_hot : tint->seam_idle) : fill,
+                      rnd);
 
     return clicked;
+}
+
+// The neutral plate stands off the panel it lies on, and lifts towards the
+// accent under the cursor.
+static ImVec4 plate_hot(const ImVec4& base, const ImVec4& accent)
+{
+    return ui_mix(base, accent, 0.16f);
 }
 
 bool ui_grid_button(const char* label, ImVec2 size, bool active,
@@ -504,8 +567,8 @@ bool ui_grid_button(const char* label, ImVec2 size, bool active,
     if (active)
         return ui_plate_button(label, size, g_theme.btn_tab_active_base,
                                g_theme.btn_tab_active_hov, true, true, flash);
-    return ui_plate_button(label, size, g_theme.bg_child_darker,
-                           g_theme.bg_child_dark, false, false, flash);
+    return ui_plate_button(label, size, g_theme.bg_child_dark,
+                           plate_hot(g_theme.bg_child_dark, g_theme.accent), false, false, flash);
 }
 
 bool ui_solid_button(const char* label, ImVec2 size, ImVec4 fill, ImVec4 fill_hov,
@@ -519,13 +582,17 @@ bool ui_tinted_button(const char* label, ImVec2 size, ImVec4 tint, ImVec4 tint_d
                       float caption_size)
 {
     const PlateTint t{ tint_dim, tint, tint_dim, tint };
-    return ui_plate_button(label, size, g_theme.bg_child_darker,
-                           g_theme.bg_child_dark, false, false,
+    return ui_plate_button(label, size, g_theme.bg_child_dark,
+                           plate_hot(g_theme.bg_child_dark, tint), false, false,
                            CmdFlashState::Normal, &t, caption_size);
 }
 
-bool ui_tab_button(const char* label, ImVec2 size, bool active)
+bool ui_tab_button(const char* label, ImVec2 size, bool active, bool on_strip)
 {
+    if (on_strip && !active)
+        return ui_plate_button(label, size, g_theme.bg_child_darker,
+                               plate_hot(g_theme.bg_child_darker, g_theme.accent),
+                               false, false, CmdFlashState::Normal);
     return ui_grid_button(label, size, active);
 }
 
@@ -644,8 +711,9 @@ void ui_state_box(const char* caption, const char* tooltip, ImVec4 col, bool lou
     // The buttons' dark well and 1 px seam, with the seam and the caption in
     // the state's colour — a quiet state stays quiet, a loud one does not.
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p0, p1, ui_col(g_theme.bg_child_darker));
-    ui_frame(dl, p0, p1, loud ? ui_col(col) : ui_col(g_theme.separator, 0.9f));
+    dl->AddRectFilled(p0, p1, ui_col(g_theme.bg_child_darker), ui_round_control());
+    ui_frame(dl, p0, p1, loud ? ui_col(col) : ui_col(g_theme.separator, 0.9f),
+             ui_round_control());
 
     const float tw = ui_tracked_width(fu, UI_SZ_BODY, caption, track);
     ui_tracked_text(dl, fu, UI_SZ_BODY,

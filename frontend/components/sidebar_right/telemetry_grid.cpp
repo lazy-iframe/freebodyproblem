@@ -398,8 +398,9 @@ void draw_data_grid(const VehicleState* vs, MavlinkSender* sender,
 
         if (cell.msg_id == UINT32_MAX) {
             // Empty slot — well with a dim "+ ASSIGN" hint
-            dl->AddRectFilled(p0, p1, hovered ? ui_col_strip() : ui_col_well());
-            ui_frame(dl, p0, p1, hovered ? ui_col_accent() : ui_col(g_theme.separator, 0.5f));
+            dl->AddRectFilled(p0, p1, hovered ? ui_col_strip() : ui_col_well(), ui_round_tile());
+            ui_frame(dl, p0, p1, hovered ? ui_col_accent() : ui_col(g_theme.separator, 0.5f),
+                     ui_round_tile());
             const ImU32 col_hint = ui_col(g_theme.col_no_link_muted);
             const float tw = ui_tracked_width(g_font_micro, UI_SZ_MICRO, "+ ASSIGN");
             ui_tracked_text(dl, g_font_micro, UI_SZ_MICRO,

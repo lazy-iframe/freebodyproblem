@@ -70,6 +70,15 @@ struct AppSettings {
     std::string                    active_theme = THEME_BUILTIN_NAME;
     std::map<std::string, ThemeVars> themes;     // user-saved presets (not the builtin)
 
+    // ── Look ──────────────────────────────────────────────────────────────────
+    // Separate from the theme and from each other; see "The look" in theme.hpp.
+    bool rounded = false;   // false: Simple, the square, seamed house style
+    bool glass   = false;   // false: Solid dialogs, menus and tooltips
+    float corner_radius      = UI_RADIUS_DEFAULT;   // Rounded: a button's, px; the rest follow
+    float glass_blur         = UI_BLUR_DEFAULT;     // Glass: 0..1
+    float glass_transparency = UI_CLEAR_DEFAULT;    // Glass: 0..UI_CLEAR_MAX
+    float glass_refraction   = UI_EDGE_DEFAULT;     // Glass: 0..1, at the panes' edges
+
     // ── Data grid ─────────────────────────────────────────────────────────────
     // Three across, filled row by row. A fresh install starts with the
     // vibration axes along the top — the health number an operator checks

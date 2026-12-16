@@ -102,7 +102,20 @@ void draw_artificial_horizon(const VehicleState& vs, ImVec2 sz,
     // it, as a real sky and ground do. Measured from the horizon rather than
     // the screen, so the shading banks and pitches with it.
     {
-        const ImVec2 sq[4] = { p0, { p1.x, p0.y }, p1, { p0.x, p1.y } };
+        // The display's outline, clockwise: four corners, or in Rounded an arc
+        // at each.
+        ImVec2 sq[24] = { p0, { p1.x, p0.y }, p1, { p0.x, p1.y } };
+        int    nq     = 4;
+        if (const float cr = ui_round_tile(); cr > 0.0f) {
+            nq = 0;
+            const ImVec2 c[4] = { { p0.x + cr, p0.y + cr }, { p1.x - cr, p0.y + cr },
+                                  { p1.x - cr, p1.y - cr }, { p0.x + cr, p1.y - cr } };
+            for (int k = 0; k < 4; ++k)
+                for (int j = 0; j < 6; ++j) {
+                    const float a = (float)M_PI * (1.0f + 0.5f * ((float)k + (float)j / 5.0f));
+                    sq[nq++] = { c[k].x + cosf(a) * cr, c[k].y + sinf(a) * cr };
+                }
+        }
         const float  span  = std::max(sz.x, sz.y);
 
         auto shade = [](ImVec4 c, float k) {
@@ -111,7 +124,7 @@ void draw_artificial_horizon(const VehicleState& vs, ImVec2 sz,
         };
         // `side` +1 for the sky, -1 for the ground: which way is away.
         auto fill = [&](const ImVec2* poly, int n, ImVec4 c, float side) {
-            ImU32 cols[8];
+            ImU32 cols[32];
             for (int i = 0; i < n; ++i) {
                 const float d = side * ((poly[i].x - hx) * ux + (poly[i].y - hy) * uy);
                 // Darker with every pixel away from the horizon: 1.25× the
@@ -122,9 +135,9 @@ void draw_artificial_horizon(const VehicleState& vs, ImVec2 sz,
             hud_fill_gradient(dl, poly, cols, n);
         };
 
-        ImVec2 sky[8], ground[8];
-        const int ns = hud_clip_ground(sq, 4, { hx, hy }, -ux, -uy, sky);
-        const int n  = hud_clip_ground(sq, 4, { hx, hy },  ux,  uy, ground);
+        ImVec2 sky[32], ground[32];
+        const int ns = hud_clip_ground(sq, nq, { hx, hy }, -ux, -uy, sky);
+        const int n  = hud_clip_ground(sq, nq, { hx, hy },  ux,  uy, ground);
         fill(sky,    ns, g_theme.ah_sky,     1.0f);
         fill(ground, n,  g_theme.ah_ground, -1.0f);
 
@@ -328,7 +341,7 @@ void draw_artificial_horizon(const VehicleState& vs, ImVec2 sz,
     }
 
     dl->PopClipRect();
-    dl->AddRect(p0, p1, ah_border(), 0.0f, 0, AH_THICK_BORDER);
+    dl->AddRect(p0, p1, ah_border(), ui_round_tile(), 0, AH_THICK_BORDER);
 
     ImGui::Dummy(sz);
 }

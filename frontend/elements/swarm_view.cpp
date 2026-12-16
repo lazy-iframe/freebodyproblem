@@ -262,7 +262,8 @@ static CardInput draw_card(const SwarmVehicle& v, ImVec2 p0, ImVec2 size,
                         ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 
     // ── Header strip ──────────────────────────────────────────────────────────
-    dl->AddRectFilled(wp, { wp.x + size.x, wp.y + CARD_HEAD_H }, ui_col_strip());
+    dl->AddRectFilled(wp, { wp.x + size.x, wp.y + CARD_HEAD_H }, ui_col_strip(),
+                      ui_round_tile(), ImDrawFlags_RoundCornersTop);
 
     {
         // Checkbox. The hit area is the whole left end of the strip, larger
@@ -275,11 +276,12 @@ static CardInput draw_card(const SwarmVehicle& v, ImVec2 p0, ImVec2 size,
 
         const ImVec2 b0 = { wp.x + CARD_PAD, wp.y + (CARD_HEAD_H - CHECK_SZ) * 0.5f };
         const ImVec2 b1 = { b0.x + CHECK_SZ, b0.y + CHECK_SZ };
-        dl->AddRectFilled(b0, b1, ui_col_well());
+        const float rnd = ui_rounded() ? 3.0f : 0.0f;
+        dl->AddRectFilled(b0, b1, ui_col_well(), rnd);
         if (checked)
             dl->AddRectFilled({ b0.x + 3.0f, b0.y + 3.0f }, { b1.x - 3.0f, b1.y - 3.0f },
                               ui_col_accent());
-        ui_frame(dl, b0, b1, checked ? ui_col_accent() : ui_col(g_theme.separator));
+        ui_frame(dl, b0, b1, checked ? ui_col_accent() : ui_col(g_theme.separator), rnd);
     }
 
     ImFont* const fm = g_font_micro ? g_font_micro : ImGui::GetFont();
@@ -373,7 +375,7 @@ static CardInput draw_card(const SwarmVehicle& v, ImVec2 p0, ImVec2 size,
     }
     const float h = thick * 0.5f;
     dl->AddRect({ wp.x + h, wp.y + h }, { wp.x + size.x - h, wp.y + size.y - h },
-                border, 0.0f, 0, thick);
+                border, ui_round_tile(), 0, thick);
 
     ImGui::EndChild();
     ImGui::PopStyleColor();
@@ -386,14 +388,15 @@ static CardInput draw_card(const SwarmVehicle& v, ImVec2 p0, ImVec2 size,
 static void begin_panel(const char* id, ImVec2 pos, ImVec2 size, ImVec4 bg,
                         bool scroll)
 {
+    ui_panel_inset(pos, size);
     ImGui::SetNextWindowPos (pos,  ImGuiCond_Always);
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, bg);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,    { PANEL_PAD, PANEL_PAD });
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,      { 4.0f, PANEL_SPC_Y });
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,   0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,    FRAME_ROUNDING_MD);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,   ui_round_panel());
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, ui_rounded() ? 1.0f : 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,    ui_round_control());
 
     // Never raised by a click, so the expanded card — submitted last — stays
     // on top of whichever panel was clicked.
@@ -403,6 +406,8 @@ static void begin_panel(const char* id, ImVec2 pos, ImVec2 size, ImVec4 bg,
     if (!scroll)
         flags |= ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
     ImGui::Begin(id, nullptr, flags);
+
+    if (ui_rounded()) return;   // a card, with an edge of its own
 
     // Seams on the right and bottom edges, where this panel meets the next.
     // Inside the window's own clip, as the sidebars draw theirs, so a popup
@@ -437,7 +442,7 @@ void swarm_view_layout(const std::vector<SwarmVehicle>& fleet)
     }
 
     const ImGuiIO& io = ImGui::GetIO();
-    const float total_h = io.DisplaySize.y - TOPBAR_H - CENTER_HEADER_H;
+    const float total_h = io.DisplaySize.y - TOPBAR_H - center_header_h();
 
     // Card column: as many rows as fit the height, then as many columns as the
     // fleet needs at that — so three vehicles are one narrow column and the
@@ -454,7 +459,7 @@ void swarm_view_layout(const std::vector<SwarmVehicle>& fleet)
     s_cols = std::min(max_cols, (n + rows_fit - 1) / rows_fit);
     const bool scrolls = n > s_cols * rows_fit;
     const float cards_w = s_cols * CARD_W + (s_cols - 1) * CARD_GAP
-                        + PANEL_PAD * 2.0f + (scrolls ? scrollbar : 0.0f);
+                        + PANEL_PAD * 2.0f + (scrolls ? scrollbar : 0.0f) + ui_panel_gap();
 
     // Band: as tall as the mode grid for the whole fleet. The whole fleet
     // rather than the checked vehicles, whose modes are a subset of it — so
@@ -462,7 +467,8 @@ void swarm_view_layout(const std::vector<SwarmVehicle>& fleet)
     std::vector<FlightTarget> all;
     for (const SwarmVehicle& v : fleet)
         all.push_back({ &v.vehicle->sender(), &v.state, v.number, v.vehicle->id() });
-    const float flight_h = flight_section_height(all, PANEL_SPC_Y) + PANEL_PAD * 2.0f;
+    const float flight_h = flight_section_height(all, PANEL_SPC_Y) + PANEL_PAD * 2.0f
+                         + ui_panel_gap();
 
     s_layout = SwarmLayout::compute(cards_w, flight_h);
 }
@@ -600,7 +606,7 @@ static void draw_expanded_card(const std::vector<SwarmVehicle>& fleet,
     ImGui::SetNextWindowSize(sz, ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,    { 0.0f, 0.0f });
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,   0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,   ui_round_panel());
     ImGui::Begin("##swarm_expanded", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                  ImGuiWindowFlags_NoMove     | ImGuiWindowFlags_NoScrollbar |

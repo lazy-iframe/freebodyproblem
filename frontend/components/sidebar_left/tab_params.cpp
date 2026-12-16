@@ -281,7 +281,7 @@ void draw_tab_params(MavlinkSender* sender, const VehicleState* vs,
     const float in_w    = val_w - x_w - 4.0f;
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, bg_param_list());
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   FRAME_ROUNDING_SM);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   ui_round_control());
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, FRAME_BORDER_NORMAL);
     ImGui::PushStyleColor(ImGuiCol_Border, col_separator());
     if (ImGui::BeginChild("##params_list", { -1.0f, avail_h }, false)) {

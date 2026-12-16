@@ -44,7 +44,7 @@ struct TrackPoint {
 // The amber the map draws its own marks in — the target, the aircraft labels,
 // the forward axis, the north pointer. The theme's accent, except on a light
 // theme: its accent is picked to read on a pale panel, and over satellite
-// imagery a dark orange reads as red. There the map keeps the default amber.
+// imagery a dark orange reads as red. There the map takes an amber of its own.
 inline bool map_theme_is_light()
 {
     const ImVec4 bg = g_theme.bg_map;
@@ -52,7 +52,7 @@ inline bool map_theme_is_light()
 }
 inline ImVec4 map_amber()
 {
-    if (map_theme_is_light()) return { 0.925f, 0.725f, 0.306f, 1.0f };   // Tactical's #ECB94E
+    if (map_theme_is_light()) return { 0.925f, 0.725f, 0.306f, 1.0f };   // #ECB94E
     return g_theme.accent;
 }
 inline ImU32 map_amber_u32(float alpha = 1.0f) { return ui_col(map_amber(), alpha); }

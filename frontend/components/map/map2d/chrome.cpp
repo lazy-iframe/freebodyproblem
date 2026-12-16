@@ -164,8 +164,8 @@ void draw_ac_block(ImDrawList* dl, ImVec2 wp, bool has_pos,
     const ImVec2 b0 = { wp.x + OVL_M, wp.y + OVL_M };
     const ImVec2 b1 = { b0.x + std::max(bw, BTN_W), b0.y + AC_H };
     s_ac_right = b1.x;
-    dl->AddRectFilled(b0, b1, ui_col(g_theme.bg_topbar, 0.78f));
-    ui_frame(dl, b0, b1, ui_col(g_theme.separator, 0.7f));
+    dl->AddRectFilled(b0, b1, ui_col(g_theme.bg_topbar, 0.78f), ui_round_tile());
+    ui_frame(dl, b0, b1, ui_col(g_theme.separator, 0.7f), ui_round_tile());
     ui_tracked_text(dl, fm, UI_SZ_MICRO, { b0.x + 8.0f, b0.y + 8.0f },
                     has_pos ? val : lbl, l1);
     ui_tracked_text(dl, fm, UI_SZ_MICRO, { b0.x + 8.0f, b0.y + 23.0f },

@@ -47,7 +47,7 @@ static constexpr float TOPBAR_H    = 60.0f;
 // The centre view's header strip — the title and the VIDEO / MAP / SWARM
 // buttons. Here rather than in center_view.cpp because the swarm layout sits
 // under it too.
-static constexpr float CENTER_HEADER_H = 30.0f;
+inline float center_header_h() { return 30.0f + ui_panel_gap(); }
 
 // Plugin rail — the column of square user-function buttons down the right edge
 // of the centre band. Fixed pixels, not a fraction: the buttons are square and
@@ -84,7 +84,14 @@ struct GcsLayout {
 
     static GcsLayout compute(float sw, float sh, float ch)
     {
-        const LayoutColumns c = layout_columns(sw, ch, PLUGIN_RAIL_W);
+        LayoutColumns c = layout_columns(sw, ch, PLUGIN_RAIL_W);
+
+        // The sidebars are exactly as wide as their text, and the rail as its
+        // buttons, so in Rounded the gap round each card comes out of the centre.
+        const float gap = ui_panel_gap();
+        c.left_w   += gap;
+        c.center_w -= gap;
+        if (!c.narrow) { c.right_w += gap; c.center_w -= gap * 2.0f; }
 
         GcsLayout l;
         l.top     = TOPBAR_H;
@@ -95,13 +102,13 @@ struct GcsLayout {
         l.left_w   = c.left_w;
         l.center_x = c.left_w;
         l.center_w = c.center_w;
-        l.plugin_w = c.narrow ? 0.0f : PLUGIN_RAIL_W;
+        l.plugin_w = c.narrow ? 0.0f : PLUGIN_RAIL_W + gap;
         l.plugin_x = l.center_x + l.center_w;
         l.band_w   = l.center_w + l.plugin_w;
         l.right_w  = c.right_w;
         l.right_x  = c.narrow ? sw : sw - c.right_w;
 
-        const float content_top = l.top + CENTER_HEADER_H;
+        const float content_top = l.top + center_header_h();
         l.split = split_center({ l.center_x, content_top,
                                  l.center_w, sh - content_top });
         return l;
@@ -166,7 +173,7 @@ struct SwarmLayout {
         const float sh = io.DisplaySize.y;
 
         SwarmLayout l;
-        l.top     = TOPBAR_H + CENTER_HEADER_H;
+        l.top     = TOPBAR_H + center_header_h();
         l.total_h = sh - l.top;
 
         l.cards_x = 0.0f;
@@ -174,7 +181,7 @@ struct SwarmLayout {
         l.right_x = l.cards_w;
         l.right_w = sw - l.cards_w;
 
-        l.band_h = std::max(SWARM_BAND_MIN_H, flight_h);
+        l.band_h = std::max(SWARM_BAND_MIN_H + ui_panel_gap(), flight_h);
         l.band_h = std::min(l.band_h, l.total_h * SWARM_BAND_MAX_FRAC);
 
         l.flight_x = l.right_x;

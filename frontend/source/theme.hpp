@@ -25,13 +25,18 @@
 // theme.hpp — Centralized GCS color and style tokens
 //
 // Palette: tactical olive (default)
-//   Background : dark olive-black  #161B0F / panels #212716
-//   Chrome     : header strips #2C331F, seams #46552F
-//   Primary    : amber  #ECB94E  (labels, chips, active state)
-//   Data       : pale green  #97EA89  (live telemetry values)
-//   Muted      : olive  #C3D1A5  (field labels, log), #AEBA97 (disabled text)
-//   Danger     : salmon red  #EF8271
-//   Warning    : amber-orange  #E0913A
+//   Background : dark olive-black  #1B2011 / panels #282E1B
+//   Chrome     : header strips #353D25, seams #546638
+//   Primary    : amber  #FFC854  (labels, chips, active state)
+//   Data       : pale green  #B5FFA4  (live telemetry values)
+//   Muted      : olive  #EAFBC7  (field labels, log), #D1DFB6 (disabled text)
+//   Danger     : salmon red  #FF9C88
+//   Warning    : amber-orange  #FFAE45
+//
+// Set 20% brighter than first drawn, surfaces and text alike, for use in
+// daylight. Two were left out, as brighter would be less readable: the
+// near-black lettering on amber plates, and the accepted-command green.
+// The amber stops at full red, short of 20%: any further turns it green-yellow.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── Section 1: Runtime-mutable theme variables ────────────────────────────────
@@ -41,75 +46,72 @@
 
 struct ThemeVars {
     // ── Palette ───────────────────────────────────────────────────────────────
-    ImVec4 accent             = { 0.925f, 0.725f, 0.306f, 1.0f }; // amber #ECB94E — labels, chips
-    ImVec4 col_data           = { 0.592f, 0.918f, 0.537f, 1.0f }; // pale green #97EA89 — live values
+    ImVec4 accent             = { 1.000f, 0.784f, 0.331f, 1.0f }; // amber #FFC854 — labels, chips
+    ImVec4 col_data           = { 0.710f, 1.000f, 0.644f, 1.0f }; // pale green #B5FFA4 — live values
     // Selection rows, open collapsing headers, scrollbar and slider grabs, the
     // hover wash on fields and tabs — every ImGui shade apply_global_theme
     // used to work out from the accent by fixed per-channel ratios. It is the
     // same brown it always was, now a color a theme can set.
-    ImVec4 highlight          = { 0.324f, 0.152f, 0.107f, 1.0f }; // brown #53271B
+    ImVec4 highlight          = { 0.389f, 0.182f, 0.128f, 1.0f }; // brown #632E21
     // The CRT scanlines (crt_overlay), when they are switched on: the lines
     // are drawn in it, the rolling band in a brightened copy. Amber and Matrix
     // take col_data at 0.26 — a phosphor in the theme's own data color. Here
     // that comes out grey, col_data being so pale, so Tactical names its green.
-    ImVec4 col_ok             = { 0.592f, 0.918f, 0.537f, 1.0f }; // pale green — nominal state
-    ImVec4 col_warning        = { 0.878f, 0.569f, 0.227f, 1.0f }; // amber-orange #E0913A
-    ImVec4 col_error          = { 0.937f, 0.510f, 0.443f, 1.0f }; // salmon red #EF8271
-    ImVec4 col_error_alt      = { 0.945f, 0.604f, 0.541f, 1.0f };
-    // Labels, the console log, and every quiet heading. Brightened from the
-    // original #6E7B55, which sat at about 3.6:1 on bg_panel — far under what
-    // an olive this desaturated needs to stay readable on a screen in daylight.
-    // #B4C68F was about 8.4:1; raised a fifth of the way to white, #C3D1A5 is
-    // about 9.6:1, still under body text's 10.2:1 and a clear step under
-    // col_data, so a label never competes with the number next to it.
-    ImVec4 col_log            = { 0.765f, 0.821f, 0.649f, 1.0f }; // olive #C3D1A5 — labels/log
-    ImVec4 col_armed          = { 0.937f, 0.420f, 0.353f, 1.0f }; // hot salmon red
-    ImVec4 col_disarmed       = { 0.925f, 0.725f, 0.306f, 1.0f }; // amber
-    // Left where it was: this one is a plate *background* — the NO LINK and
-    // INTLK LOW blocks — with col_text_on_dark written across it. Brightening
-    // it would take the bone lettering on those plates down to about 1.9:1.
-    ImVec4 col_no_link        = { 0.431f, 0.482f, 0.333f, 1.0f }; // dim olive
+    ImVec4 col_ok             = { 0.710f, 1.000f, 0.644f, 1.0f }; // pale green — nominal state
+    ImVec4 col_warning        = { 1.000f, 0.683f, 0.272f, 1.0f }; // amber-orange #FFAE45
+    ImVec4 col_error          = { 1.000f, 0.612f, 0.532f, 1.0f }; // salmon red #FF9C88
+    ImVec4 col_error_alt      = { 1.000f, 0.725f, 0.649f, 1.0f };
+    // Labels, the console log, and every quiet heading. About 12.8:1 on
+    // bg_panel, for a screen in daylight, and still a step under body text's
+    // 13.6:1. Next to col_data it is the hue that tells label from number.
+    ImVec4 col_log            = { 0.918f, 0.985f, 0.779f, 1.0f }; // olive #EAFBC7 — labels/log
+    ImVec4 col_armed          = { 1.000f, 0.504f, 0.424f, 1.0f }; // hot salmon red
+    ImVec4 col_disarmed       = { 1.000f, 0.784f, 0.331f, 1.0f }; // amber
+    // The NO LINK and INTLK LOW blocks: their lettering and outline, on a slab
+    // darkened from the same color, or the plate itself under near-black
+    // lettering while hovered. Brighter reads better either way.
+    ImVec4 col_no_link        = { 0.517f, 0.578f, 0.400f, 1.0f }; // dim olive
     // ImGuiCol_TextDisabled, and everything spoken in that voice: "Waiting for
     // GPS…", empty-list notes, the placeholder under a control nothing has
-    // filled in yet. Was #475137, which is 2.0:1 on bg_panel — legible only if
-    // you already knew what it said. #93A375 brought that to about 5.7:1; raised
-    // a quarter of the way to white, #AEBA97 is about 7.5:1 while staying a
-    // step below col_log, so the hierarchy of label over aside survives.
-    ImVec4 col_no_link_muted  = { 0.682f, 0.729f, 0.594f, 1.0f }; // #AEBA97
-    ImVec4 col_reboot         = { 0.878f, 0.569f, 0.227f, 1.0f }; // amber-orange
+    // filled in yet. About 10:1 on bg_panel while staying a step below col_log,
+    // so the hierarchy of label over aside survives.
+    ImVec4 col_no_link_muted  = { 0.818f, 0.875f, 0.713f, 1.0f }; // #D1DFB6
+    ImVec4 col_reboot         = { 1.000f, 0.683f, 0.272f, 1.0f }; // amber-orange
     ImVec4 col_active_text    = { 0.055f, 0.067f, 0.043f, 1.0f }; // near-black — text on amber
-    ImVec4 col_text_on_dark   = { 0.902f, 0.918f, 0.878f, 1.0f }; // bone — text on dark plates (red/olive)
+    ImVec4 col_text_on_dark   = { 1.000f, 1.000f, 1.000f, 1.0f }; // white — text on dark plates (red/olive)
     // Body text — ImGuiCol_Text, so every control and plain line of copy.
-    ImVec4 col_text           = { 0.812f, 0.831f, 0.769f, 1.0f }; // bone, olive-tinted
+    ImVec4 col_text           = { 0.974f, 0.997f, 0.923f, 1.0f }; // bone, olive-tinted
 
     // ── Backgrounds ───────────────────────────────────────────────────────────
-    ImVec4 bg_panel           = { 0.129f, 0.152f, 0.087f, 1.0f }; // #212716
-    ImVec4 bg_topbar          = { 0.087f, 0.105f, 0.057f, 1.0f }; // #161B0F
-    ImVec4 bg_sidebar_left    = { 0.105f, 0.129f, 0.072f, 1.0f }; // #1B2112
-    ImVec4 bg_video           = { 0.057f, 0.072f, 0.038f, 1.0f }; // #0F120A
-    ImVec4 bg_map             = { 0.057f, 0.072f, 0.038f, 1.0f };
-    ImVec4 bg_child_dark      = { 0.172f, 0.201f, 0.120f, 1.0f }; // #2C331F — header strips
-    ImVec4 bg_child_darker    = { 0.115f, 0.139f, 0.077f, 1.0f }; // #1D2314 — tiles / wells
-    ImVec4 bg_param_list      = { 0.087f, 0.105f, 0.057f, 1.0f };
+    ImVec4 bg_panel           = { 0.155f, 0.182f, 0.104f, 1.0f }; // #282E1B
+    // What the panels are laid out on, and the plates of the map's readouts. The
+    // top bar itself is in the side panels' colour: see ui_topbar_bg().
+    ImVec4 bg_topbar          = { 0.104f, 0.126f, 0.068f, 1.0f }; // #1B2011
+    ImVec4 bg_sidebar_left    = { 0.126f, 0.155f, 0.086f, 1.0f }; // #202816
+    ImVec4 bg_video           = { 0.068f, 0.086f, 0.046f, 1.0f }; // #11160C
+    ImVec4 bg_map             = { 0.068f, 0.086f, 0.046f, 1.0f };
+    ImVec4 bg_child_dark      = { 0.206f, 0.241f, 0.144f, 1.0f }; // #353D25 — header strips
+    ImVec4 bg_child_darker    = { 0.138f, 0.167f, 0.092f, 1.0f }; // #232B17 — tiles / wells
+    ImVec4 bg_param_list      = { 0.104f, 0.126f, 0.068f, 1.0f };
 
     // ── Borders ───────────────────────────────────────────────────────────────
-    ImVec4 separator          = { 0.243f, 0.290f, 0.173f, 1.0f }; // #3E4A2C
-    ImVec4 border_tab         = { 0.243f, 0.290f, 0.173f, 0.90f };
-    ImVec4 border_form        = { 0.243f, 0.290f, 0.173f, 0.70f };
-    ImVec4 panel_border       = { 0.275f, 0.333f, 0.184f, 0.95f }; // panel seam lines
+    ImVec4 separator          = { 0.292f, 0.348f, 0.208f, 1.0f }; // #4A5935
+    ImVec4 border_tab         = { 0.292f, 0.348f, 0.208f, 0.90f };
+    ImVec4 border_form        = { 0.292f, 0.348f, 0.208f, 0.70f };
+    ImVec4 panel_border       = { 0.330f, 0.400f, 0.221f, 0.95f }; // panel seam lines
 
     // ── Named buttons ─────────────────────────────────────────────────────────
-    ImVec4 btn_arm_base         = { 0.278f, 0.086f, 0.059f, 1.0f };
-    ImVec4 btn_disarm_base      = { 0.204f, 0.243f, 0.129f, 1.0f };
-    ImVec4 btn_disconnect_base  = { 0.278f, 0.086f, 0.059f, 1.0f };
-    ImVec4 btn_disconnect_hov   = { 0.420f, 0.129f, 0.090f, 1.0f };
-    ImVec4 btn_stop_base        = { 0.310f, 0.098f, 0.067f, 0.90f };
-    ImVec4 btn_stop_hov         = { 0.463f, 0.145f, 0.098f, 1.00f };
-    ImVec4 btn_intlk_off_base   = { 0.134f, 0.162f, 0.091f, 1.0f };
-    ImVec4 btn_write_base       = { 0.353f, 0.259f, 0.086f, 1.0f };
-    ImVec4 btn_write_hov        = { 0.482f, 0.357f, 0.118f, 1.0f };
-    ImVec4 btn_tab_active_base  = { 0.925f, 0.725f, 0.306f, 0.88f };
-    ImVec4 btn_tab_active_hov   = { 0.980f, 0.780f, 0.360f, 0.95f };
+    ImVec4 btn_arm_base         = { 0.334f, 0.103f, 0.071f, 1.0f };
+    ImVec4 btn_disarm_base      = { 0.245f, 0.292f, 0.155f, 1.0f };
+    ImVec4 btn_disconnect_base  = { 0.334f, 0.103f, 0.071f, 1.0f };
+    ImVec4 btn_disconnect_hov   = { 0.504f, 0.155f, 0.108f, 1.0f };
+    ImVec4 btn_stop_base        = { 0.372f, 0.118f, 0.080f, 0.90f };
+    ImVec4 btn_stop_hov         = { 0.556f, 0.174f, 0.118f, 1.00f };
+    ImVec4 btn_intlk_off_base   = { 0.161f, 0.194f, 0.109f, 1.0f };
+    ImVec4 btn_write_base       = { 0.424f, 0.311f, 0.103f, 1.0f };
+    ImVec4 btn_write_hov        = { 0.578f, 0.428f, 0.142f, 1.0f };
+    ImVec4 btn_tab_active_base  = { 1.000f, 0.784f, 0.331f, 0.88f };
+    ImVec4 btn_tab_active_hov   = { 1.000f, 0.796f, 0.367f, 0.95f };
 
     // ── Plugin rail ───────────────────────────────────────────────────────────
     //
@@ -118,61 +120,58 @@ struct ThemeVars {
     // elsewhere: seams, captions and the title strip, nothing more. That marks
     // the column as user code without carving a light hole out of the display.
     //
-    // Deliberately left out of the Amber and Matrix factories — both build on
-    // these defaults, so the accent stays blue whatever the rest of the UI
-    // wears. An engaged button is not themed here either: it borrows col_armed,
+    // Amber and Matrix keep the rail blue too, whatever the rest of the UI
+    // wears — a deeper one, see dark_theme_shared(). An engaged button is not themed here either: it borrows col_armed,
     // the same red as the ARMED annunciator, so red means one thing throughout.
-    ImVec4 plugin_accent        = { 0.614f, 0.837f, 0.951f, 1.0f }; // #9DD5F3 light blue
-    // The rail's equivalent of col_log, and raised alongside it for the same
-    // reason: at #6694AE the FUNCTION captions were about 5:1, readable only
-    // because they are short and you already know what they say. #7EB0CC is
-    // about 7:1 and still well under plugin_accent, so an idle caption does not
-    // read as an engaged one.
-    ImVec4 plugin_accent_dim    = { 0.494f, 0.690f, 0.800f, 1.0f }; // #7EB0CC idle seams/captions
+    ImVec4 plugin_accent        = { 0.737f, 0.930f, 1.000f, 1.0f }; // #BCEDFF light blue
+    // The rail's equivalent of col_log. About 8.6:1, and still well under
+    // plugin_accent, so an idle caption does not read as an engaged one.
+    ImVec4 plugin_accent_dim    = { 0.593f, 0.828f, 0.960f, 1.0f }; // #97D3F5 idle seams/captions
 
     // ── Command flash ─────────────────────────────────────────────────────────
+    // Accepted is a mid green under light lettering: left darker than the rest.
     ImVec4 flash_accepted_base  = { 0.204f, 0.412f, 0.153f, 0.80f };
     ImVec4 flash_accepted_hov   = { 0.278f, 0.541f, 0.204f, 0.88f };
-    ImVec4 flash_rejected_base  = { 0.451f, 0.129f, 0.090f, 1.0f };
-    ImVec4 flash_rejected_hov   = { 0.600f, 0.176f, 0.122f, 1.0f };
-    ImVec4 flash_pending_base   = { 0.353f, 0.259f, 0.086f, 1.0f };
-    ImVec4 flash_pending_hov    = { 0.482f, 0.357f, 0.118f, 1.0f };
-    ImVec4 flash_normal_hov     = { 0.925f, 0.725f, 0.306f, 0.14f };
-    ImVec4 flash_normal_press   = { 0.925f, 0.725f, 0.306f, 0.26f };
+    ImVec4 flash_rejected_base  = { 0.541f, 0.155f, 0.108f, 1.0f };
+    ImVec4 flash_rejected_hov   = { 0.720f, 0.211f, 0.146f, 1.0f };
+    ImVec4 flash_pending_base   = { 0.424f, 0.311f, 0.103f, 1.0f };
+    ImVec4 flash_pending_hov    = { 0.578f, 0.428f, 0.142f, 1.0f };
+    ImVec4 flash_normal_hov     = { 1.000f, 0.784f, 0.331f, 0.14f };
+    ImVec4 flash_normal_press   = { 1.000f, 0.784f, 0.331f, 0.26f };
 
     // ── Artificial horizon ────────────────────────────────────────────────────
-    ImVec4 ah_sky            = { 0.227f, 0.310f, 0.369f, 1.000f }; // #3A4F5E
-    ImVec4 ah_ground         = { 0.286f, 0.243f, 0.145f, 1.000f }; // #493E25
-    ImVec4 ah_horizon_line   = { 0.902f, 0.918f, 0.878f, 0.950f }; // bone
-    ImVec4 ah_pitch_ladder   = { 0.722f, 0.761f, 0.702f, 0.800f }; // #B8C2B3
-    ImVec4 ah_pitch_label_bg = { 0.057f, 0.072f, 0.038f, 0.000f };
-    ImVec4 ah_pitch_label    = { 0.827f, 0.855f, 0.812f, 0.850f };
-    ImVec4 ah_crosshair      = { 0.969f, 0.812f, 0.396f, 1.000f }; // #F7CF65
-    ImVec4 ah_overlay_bg     = { 0.057f, 0.072f, 0.038f, 0.700f };
-    ImVec4 ah_airspeed_text  = { 0.592f, 0.918f, 0.537f, 1.000f };
-    ImVec4 ah_throttle_text  = { 0.592f, 0.918f, 0.537f, 1.000f };
-    ImVec4 ah_heading_text   = { 0.925f, 0.725f, 0.306f, 0.950f };
+    ImVec4 ah_sky            = { 0.272f, 0.372f, 0.443f, 1.000f }; // #455F71
+    ImVec4 ah_ground         = { 0.343f, 0.292f, 0.174f, 1.000f }; // #574A2C
+    ImVec4 ah_horizon_line   = { 1.000f, 1.000f, 1.000f, 0.950f }; // white
+    ImVec4 ah_pitch_ladder   = { 0.866f, 0.913f, 0.842f, 0.800f }; // #DDE9D7
+    ImVec4 ah_pitch_label_bg = { 0.068f, 0.086f, 0.046f, 0.000f };
+    ImVec4 ah_pitch_label    = { 0.992f, 1.000f, 0.974f, 0.850f };
+    ImVec4 ah_crosshair      = { 1.000f, 0.838f, 0.409f, 1.000f }; // #FFD668
+    ImVec4 ah_overlay_bg     = { 0.068f, 0.086f, 0.046f, 0.700f };
+    ImVec4 ah_airspeed_text  = { 0.710f, 1.000f, 0.644f, 1.000f };
+    ImVec4 ah_throttle_text  = { 0.710f, 1.000f, 0.644f, 1.000f };
+    ImVec4 ah_heading_text   = { 1.000f, 0.784f, 0.331f, 0.950f };
     // The roll scale is olive rather than the near-white the rest of the ball's
     // chrome uses — it is the one part of the instrument that is scale rather
     // than state, and the palette's own olive says so without dimming it.
-    ImVec4 ah_roll_arc       = { 0.706f, 0.776f, 0.561f, 0.650f };  // olive #B4C68F, see col_log
-    ImVec4 ah_roll_tick      = { 0.788f, 0.859f, 0.639f, 0.950f };  // #C9DBA3 — the graduations, brightest
-    ImVec4 ah_roll_label     = { 0.749f, 0.820f, 0.600f, 0.920f };  // #BFD199
-    ImVec4 ah_roll_pointer   = { 0.969f, 0.812f, 0.396f, 0.950f };
-    ImVec4 ah_border         = { 0.275f, 0.333f, 0.184f, 0.900f };
+    ImVec4 ah_roll_arc       = { 0.847f, 0.931f, 0.673f, 0.650f };  // olive #D8EDAC, see col_log
+    ImVec4 ah_roll_tick      = { 0.946f, 1.000f, 0.767f, 0.950f };  // #F1FFC4 — the graduations, brightest
+    ImVec4 ah_roll_label     = { 0.899f, 0.984f, 0.720f, 0.920f };  // #E5FBB8
+    ImVec4 ah_roll_pointer   = { 1.000f, 0.838f, 0.409f, 0.950f };
+    ImVec4 ah_border         = { 0.330f, 0.400f, 0.221f, 0.900f };
 
     // ── Map ───────────────────────────────────────────────────────────────────
-    ImVec4 map_tile_placeholder = { 0.057f, 0.072f, 0.038f, 1.000f };
-    ImVec4 map_vehicle_fill     = { 0.592f, 0.918f, 0.537f, 1.000f };
-    ImVec4 map_vehicle_ring     = { 0.925f, 0.725f, 0.306f, 0.850f };
-    ImVec4 map_track            = { 1.000f, 0.282f, 0.282f, 0.850f }; // red #FF4848 — breadcrumb trail, matches the airframe symbol
-    ImVec4 map_attr_bg          = { 0.057f, 0.072f, 0.038f, 0.800f };
-    ImVec4 map_attr_text        = { 0.765f, 0.821f, 0.649f, 0.850f }; // olive, see col_log
+    ImVec4 map_tile_placeholder = { 0.068f, 0.086f, 0.046f, 1.000f };
+    ImVec4 map_vehicle_fill     = { 0.710f, 1.000f, 0.644f, 1.000f };
+    ImVec4 map_vehicle_ring     = { 1.000f, 0.784f, 0.331f, 0.850f };
+    ImVec4 map_track            = { 1.000f, 0.338f, 0.338f, 0.850f }; // red #FF5656 — breadcrumb trail, matches the airframe symbol
+    ImVec4 map_attr_bg          = { 0.068f, 0.086f, 0.046f, 0.800f };
+    ImVec4 map_attr_text        = { 0.918f, 0.985f, 0.779f, 0.850f }; // olive, see col_log
 
     // ── EKF ───────────────────────────────────────────────────────────────────
-    ImVec4 ekf_bg      = { 0.115f, 0.139f, 0.077f, 1.000f };
-    ImVec4 ekf_outline = { 0.243f, 0.290f, 0.173f, 0.900f };
-    ImVec4 ekf_label   = { 0.765f, 0.821f, 0.649f, 0.900f }; // olive, see col_log
+    ImVec4 ekf_bg      = { 0.138f, 0.167f, 0.092f, 1.000f };
+    ImVec4 ekf_outline = { 0.292f, 0.348f, 0.208f, 0.900f };
+    ImVec4 ekf_label   = { 0.918f, 0.985f, 0.779f, 0.900f }; // olive, see col_log
 };
 
 // Single runtime-mutable instance — all color functions read from here.
@@ -280,10 +279,21 @@ inline ImVec4 btn_plugin_engaged_hov()
 
 // ── Section 5: Built-in theme factories ──────────────────────────────────────
 
+// Body text and the plugin rail's blue, the same on Amber and Matrix: the
+// shades Tactical had before it was brightened for daylight. Those two sit on
+// near-black and did not need it.
+inline void dark_theme_shared(ThemeVars& t)
+{
+    t.col_text          = { 0.812f, 0.831f, 0.769f, 1.0f };
+    t.plugin_accent     = { 0.614f, 0.837f, 0.951f, 1.0f }; // #9DD5F3
+    t.plugin_accent_dim = { 0.494f, 0.690f, 0.800f, 1.0f }; // #7EB0CC
+}
+
 // Retro Amber — the original phosphor-terminal palette (amber on warm black).
 inline ThemeVars retro_amber_theme_vars()
 {
     ThemeVars t;
+    dark_theme_shared(t);
 
     t.accent                 = { 1.0f,  0.69f, 0.0f,  1.0f }; // bright amber #FFB000
     t.col_data               = { 1.0f,  0.82f, 0.15f, 1.0f }; // gold — telemetry values
@@ -379,6 +389,7 @@ inline ThemeVars retro_amber_theme_vars()
 inline ThemeVars matrix_theme_vars()
 {
     ThemeVars t;
+    dark_theme_shared(t);
 
     // ── Palette ───────────────────────────────────────────────────────────────
     t.accent            = { 0.000f, 1.000f, 0.255f, 1.0f }; // phosphor green #00FF41
@@ -587,16 +598,75 @@ inline bool theme_is_light()
     return 0.2126f * b.x + 0.7152f * b.y + 0.0722f * b.z > 0.5f;
 }
 
+// ── The look: shape and surface ──────────────────────────────────────────────
+//
+// Two choices apart from the colours and from each other, so any theme can be
+// worn in all four ways:
+//   Simple / Rounded — Simple is the house style, square and seamed. Rounded
+//     rounds the controls and sets each panel as a card on the backdrop.
+//     The colours and line weights are the same in both.
+//   Solid / Glass — whether what floats over the rest of the app (dialogs,
+//     menus, tooltips, the map's instruments) is filled, or is a pane of
+//     frosted glass (components/others/glass.hpp).
+//
+// Everything that shapes a box asks one of these, and in Simple they all answer
+// with what was always there: 0, square.
+
+inline bool g_ui_rounded  = false;   // AppSettings::rounded
+inline bool g_ui_glass    = false;   // AppSettings::glass
+inline bool g_ui_glass_ok = false;   // this driver can draw glass: glass_init()
+
+// Set by the sliders under the switches. The defaults, and AppSettings' too.
+inline constexpr float UI_RADIUS_DEFAULT = 4.0f,  UI_RADIUS_MIN = 2.0f, UI_RADIUS_MAX = 12.0f;
+inline constexpr float UI_BLUR_DEFAULT   = 0.05f;                              // 0..1; 0 is clear
+inline constexpr float UI_CLEAR_DEFAULT  = 0.50f, UI_CLEAR_MAX = 0.90f;        // a dialog's
+inline constexpr float UI_EDGE_DEFAULT   = 0.60f;                              // 0..1; 0 is flat
+inline float g_ui_radius = UI_RADIUS_DEFAULT;   // AppSettings::corner_radius, a button's in px
+inline float g_ui_blur   = UI_BLUR_DEFAULT;     // AppSettings::glass_blur
+inline float g_ui_clear  = UI_CLEAR_DEFAULT;    // AppSettings::glass_transparency
+inline float g_ui_edge   = UI_EDGE_DEFAULT;     // AppSettings::glass_refraction
+
+inline bool ui_rounded() { return g_ui_rounded; }
+inline bool ui_glass()  { return g_ui_glass && g_ui_glass_ok; }
+
+// The bigger the box the rounder, in proportion to the buttons: with those at
+// 6 px, the rest are 8, 10 and 14.
+inline float ui_round_control() { return g_ui_rounded ? g_ui_radius : 0.0f; }   // buttons, fields
+inline float ui_round_tile()    { return ui_round_control() *  8.0f / 6.0f; }   // readouts, cards in a panel
+inline float ui_round_panel()   { return ui_round_control() * 10.0f / 6.0f; }   // the panels, tooltips
+inline float ui_round_dialog()  { return ui_round_control() * 14.0f / 6.0f; }
+
+// The space between two panels, half of it given up by each.
+inline float ui_panel_gap()     { return g_ui_rounded ?  6.0f : 0.0f; }
+
+// `a` and `b` mixed, `k` of the way to `b`, with `a`'s alpha.
+inline ImVec4 ui_mix(const ImVec4& a, const ImVec4& b, float k)
+{
+    return { a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k, a.w };
+}
+
+// The top bar: the side panels' own ground, what shows between their buttons.
+inline ImVec4 ui_topbar_bg() { return g_theme.bg_sidebar_left; }
+
+// What a popup's window is filled with: nothing when glass is painted under it.
+inline ImVec4 ui_popup_bg(ImVec4 solid)
+{
+    if (ui_glass()) solid.w = 0.0f;
+    return solid;
+}
+
 // ── Section 6: Global ImGui style application ────────────────────────────────
-// Call once at startup and whenever g_theme changes.
+// Call once at startup and whenever g_theme or the look changes.
 
 inline void apply_global_theme(ImGuiStyle& s)
 {
-    s.WindowRounding    = 0.0f;
-    s.FrameRounding     = 0.0f;
-    s.ScrollbarRounding = 0.0f;
-    s.GrabRounding      = 0.0f;
-    s.TabRounding       = 0.0f;
+    s.WindowRounding    = ui_round_panel();    // tooltips too
+    s.ChildRounding     = ui_round_tile();
+    s.PopupRounding     = ui_round_panel();    // menus and combos; dialogs push their own
+    s.FrameRounding     = ui_round_control();
+    s.ScrollbarRounding = ui_round_control();
+    s.GrabRounding      = ui_round_control();
+    s.TabRounding       = ui_round_control();
     s.WindowBorderSize  = 1.0f;
     s.FrameBorderSize   = 1.0f;   // every control reads as a boxed cell
     s.ScrollbarSize     = 10.0f;
@@ -625,7 +695,7 @@ inline void apply_global_theme(ImGuiStyle& s)
     c[ImGuiCol_PopupBg]               = g_theme.bg_child_dark;
 
     // Borders
-    c[ImGuiCol_Border]                = { sp.x, sp.y, sp.z, 0.50f };
+    c[ImGuiCol_Border]                = { sp.x, sp.y, sp.z, 0.70f };
     c[ImGuiCol_BorderShadow]          = { 0.0f, 0.0f, 0.0f, 0.0f  };
 
     // Text
@@ -697,6 +767,11 @@ inline void apply_global_theme(ImGuiStyle& s)
     c[ImGuiCol_NavWindowingHighlight] = { a.x, a.y, a.z, 0.70f };
     c[ImGuiCol_NavWindowingDimBg]     = { 0.0f, 0.0f, 0.0f, 0.20f };
     c[ImGuiCol_ModalWindowDimBg]      = { 0.0f, 0.0f, 0.0f, 0.45f };
+
+    // The dimming behind a modal goes under its glass rather than over it, so
+    // glass_render() does that itself.
+    c[ImGuiCol_PopupBg] = ui_popup_bg(g_theme.bg_child_dark);
+    if (ui_glass()) c[ImGuiCol_ModalWindowDimBg].w = 0.0f;
 }
 
 // ── Section 7: Shared separator helper ───────────────────────────────────────
@@ -745,8 +820,6 @@ inline ImU32 ekf_label()    { return ImGui::ColorConvertFloat4ToU32(g_theme.ekf_
 
 // ── Section 11: Shared style dimensions ──────────────────────────────────────
 
-static constexpr float FRAME_ROUNDING_SM   = 0.0f;
-static constexpr float FRAME_ROUNDING_MD   = 0.0f;
 static constexpr float FRAME_BORDER_NORMAL = 1.0f;
 static constexpr float FRAME_BORDER_BOLD   = 1.5f;
 static constexpr float PANEL_BORDER_THICKNESS = 1.5f;

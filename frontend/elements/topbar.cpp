@@ -19,6 +19,7 @@
 #include "frontend/elements/topbar.hpp"
 #include "backend/vehicle/firmware_profile.hpp"
 #include "frontend/source/layout.hpp"
+#include "frontend/components/others/crt_overlay.hpp"
 #include "frontend/components/others/ui_kit.hpp"
 #include "frontend/source/vehicle_ui_state.hpp"
 #include "imgui.h"
@@ -232,9 +233,11 @@ void draw_topbar(const VehicleState& vs,
 
     ImGui::SetNextWindowPos ({ 0.0f, 0.0f },          ImGuiCond_Always);
     ImGui::SetNextWindowSize({ io.DisplaySize.x, TOPBAR_H }, ImGuiCond_Always);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, bg_topbar());
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui_topbar_bg());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0.0f, 0.0f });
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,   { 8.0f, 0.0f });
+    // It runs the width of the screen, so it stays square in both looks.
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
 
     const ImGuiWindowFlags flags =
         ImGuiWindowFlags_NoTitleBar    |
@@ -244,11 +247,17 @@ void draw_topbar(const VehicleState& vs,
         ImGuiWindowFlags_NoScrollWithMouse |
         ImGuiWindowFlags_NoBringToFrontOnFocus;
 
-    if (ImGui::Begin("##topbar", nullptr, flags)) {
+    const bool open = ImGui::Begin("##topbar", nullptr, flags);
+    ImGui::PopStyleVar();   // the dialogs and tooltips opened in here are not square
+    if (open) {
         ImDrawList*  dl  = ImGui::GetWindowDrawList();
         ImFont*      fu  = g_font_ui    ? g_font_ui    : ImGui::GetFont();
         ImFont*      fm  = g_font_micro ? g_font_micro : ImGui::GetFont();
         const ImVec2 wp  = ImGui::GetWindowPos();
+
+        // Lined as the header strips are, under everything on the bar.
+        crt_box_scanlines(dl, wp, { wp.x + io.DisplaySize.x, wp.y + TOPBAR_H },
+                          ui_topbar_bg());
 
         // Bottom-edge seam between topbar and main panels
         dl->AddLine({ wp.x, wp.y + TOPBAR_H },
@@ -369,9 +378,9 @@ void draw_topbar(const VehicleState& vs,
             if (switchable && ImGui::IsItemClicked())
                 ImGui::OpenPopup("##vehicle_switch");
 
-            dl->AddRectFilled(c0, c1, C_AMBER);
+            dl->AddRectFilled(c0, c1, C_AMBER, ui_round_tile());
             if (chip_hot)
-                dl->AddRect(c0, c1, ui_col(g_theme.col_active_text, 0.55f));
+                dl->AddRect(c0, c1, ui_col(g_theme.col_active_text, 0.55f), ui_round_tile());
 
             const ImU32 on_amber = ui_col(g_theme.col_active_text);
             ui_tracked_text(dl, fu, 20.0f,
@@ -628,7 +637,7 @@ void draw_topbar(const VehicleState& vs,
 
         // ── ARM / DISARM / INTERLOCK ─────────────────────────────────────────
         if (swarm_targets) {
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   FRAME_ROUNDING_SM);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   ui_round_control());
             ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, FRAME_BORDER_NORMAL);
             draw_swarm_command_buttons(dl, wp, intlk_x0, arm_x0, btn_y,
                                        BTN_W_INTLK, BTN_W_ARM, BTN_H, *swarm_targets);
@@ -638,7 +647,7 @@ void draw_topbar(const VehicleState& vs,
             const uint8_t tsys     = connected ? vs.sysid  : 1;
             const uint8_t tcomp    = connected ? vs.compid : 1;
 
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   FRAME_ROUNDING_SM);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,   ui_round_control());
             ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, FRAME_BORDER_NORMAL);
 
             // ── INTERLOCK annunciator ─────────────────────────────────────────

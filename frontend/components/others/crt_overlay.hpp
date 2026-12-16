@@ -39,8 +39,10 @@ void crt_begin_frame(const AppSettings& settings);
 // — the box's own draw list, so whatever is drawn over the box later covers
 // them too — in the colour of `fill`, the box's own: a red button's lines are
 // red. Rows fall on the same screen rows in every box, so boxes side by side
-// read as one raster. A no-op with scanlines off.
-void crt_box_scanlines(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImVec4 fill);
+// read as one raster. `rounding` is the box's own: the rows near its top and
+// bottom stop short of its corners. A no-op with scanlines off.
+void crt_box_scanlines(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImVec4 fill,
+                       float rounding = 0.0f);
 
 // Call once per frame, after all other UI, before ImGui::Render().
 void draw_crt_overlay(const AppSettings& settings);
