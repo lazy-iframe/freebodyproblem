@@ -7,8 +7,11 @@ name: CD
 #
 # The project version in CMakeLists.txt is the single source of truth — it is
 # what CPack stamps into the package filenames and metadata. This workflow
-# refuses to build if the tag disagrees with it, so a release can never ship
+# refuses to publish if the tag disagrees with it, so a release can never ship
 # packages whose version contradicts the tag that produced them.
+#
+# Nothing is built here: the packages are the ones CI built and tested for the
+# tagged commit. A tag pushed while CI is still running waits for it.
 
 on:
   push:
@@ -19,8 +22,8 @@ permissions:
   contents: read
 
 jobs:
-  # Runs before the build so a mistyped or forgotten version bump fails in
-  # seconds rather than after a full Windows GStreamer install.
+  # Runs first so a mistyped or forgotten version bump fails in seconds rather
+  # than after waiting for CI.
   verify-version:
     name: Verify tag matches project version
     runs-on: ubuntu-latest
@@ -50,22 +53,62 @@ jobs:
           fi
           echo "Versions agree."
 
-  # Reuses the CI build jobs verbatim rather than copying the dependency setup.
-  build:
-    name: Build
+  # Finds the CI run that passed on exactly this commit, waiting for one that is
+  # still going. Pull request runs do not count: a fork's could have built
+  # anything, and its packages must never reach a release.
+  find-build:
+    name: Find the CI build
     needs: verify-version
-    uses: ./.github/workflows/ci.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+    outputs:
+      run-id: ${{ steps.find.outputs.run-id }}
+    steps:
+      - name: Find a passing CI run for this commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # CI is listed a few seconds after a push, so none at first is not yet none.
+          grace=$((SECONDS + 120))
+          while true; do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
+              --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")]') || {
+                echo "Could not ask GitHub for the CI runs; trying again."; sleep 30; continue; }
+
+            id=$(jq -r 'map(select(.conclusion == "success"))[0].id // empty' <<< "$runs")
+            if [ -n "$id" ]; then
+              echo "Publishing the packages of CI run $id:"
+              echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+              echo "run-id=$id" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            going=$(jq 'map(select(.status != "completed")) | length' <<< "$runs")
+            if [ "$going" -eq 0 ] && [ "$SECONDS" -ge "$grace" ]; then
+              jq -r '.[] | "CI run \(.id): \(.conclusion)  \(.html_url)"' <<< "$runs"
+              echo "::error::No passing CI run for $GITHUB_SHA. Re-run CI's failed jobs, or start CI on the branch if it never ran (gh workflow run ci.yml --ref development), then re-run this workflow."
+              exit 1
+            fi
+            echo "Waiting for CI ($going running)."
+            sleep 30
+          done
 
   release:
     name: Publish release
-    needs: build
+    needs: find-build
     runs-on: ubuntu-latest
     permissions:
       contents: write   # required to create the release
+      actions: read     # required to download another run's artifacts
     steps:
-      - name: Download packages built by the CI jobs
+      - name: Download the packages CI built
         uses: actions/download-artifact@v4
         with:
+          run-id: ${{ needs.find-build.outputs.run-id }}
+          github-token: ${{ github.token }}
           path: artifacts
           merge-multiple: true
 

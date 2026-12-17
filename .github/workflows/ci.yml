@@ -13,16 +13,12 @@ on:
       - 'site/**'
       - '.github/workflows/site.yml'
   workflow_dispatch:
-  # Lets cd.yml run these exact jobs on a tag instead of duplicating the build
-  # and dependency setup. Called jobs share the caller's run, so the artifacts
-  # they upload are downloadable by the release job.
-  workflow_call:
 
 permissions:
   contents: read
 
-# A new push to the same branch cancels an in-flight run. Tag builds are keyed
-# by the tag ref, so a release is never cancelled by branch activity.
+# A new push to the same branch cancels an in-flight run. cd.yml publishes the
+# packages of the tagged commit's run, so let that one finish before pushing again.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

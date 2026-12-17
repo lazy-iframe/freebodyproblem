@@ -312,9 +312,14 @@ dpkg-deb --contents build/freebodyproblem_0.1.0_amd64.deb  # file listing
 
 ### Releasing
 
-Pushing a `v*` tag builds all three packages and publishes them to a
+Pushing a `v*` tag publishes a
 [GitHub Release](https://github.com/lazy-iframe/freebodyproblem/releases)
-(`.github/workflows/cd.yml`).
+(`.github/workflows/cd.yml`). Nothing is built again: the three packages are the
+ones CI built for the tagged commit, and a tag pushed while CI is still running
+waits for it. Don't push to the branch again until then, as that cancels the run.
+If CI failed, re-run its failed jobs and then the CD run. A commit that only
+touches `site/` has no CI run; start one with
+`gh workflow run ci.yml --ref development`.
 
 The version in `CMakeLists.txt` is the single source of truth — CPack stamps it
 into the package filenames and metadata — so it must be bumped *before* tagging:
@@ -330,8 +335,8 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-The pipeline verifies the tag against `project(... VERSION ...)` before building
-anything, and fails within seconds if they disagree:
+The pipeline verifies the tag against `project(... VERSION ...)` before anything
+else, and fails within seconds if they disagree:
 
 ```text
 Tag v0.2.0 does not match project() VERSION 0.1.0 in CMakeLists.txt.
