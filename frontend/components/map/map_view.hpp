@@ -37,6 +37,9 @@ std::string map_view_tile_status();
 // centre of an area to save offline. False before the map has been drawn.
 bool map_view_center(double& lat, double& lon);
 
+// Whether the map is showing its 3D view, for the header above it to say so.
+bool map_view_is_3d();
+
 // How aircraft are drawn: the legacy arrow, a top-down silhouette chosen from
 // each vehicle's MAV_TYPE (the arrow for anything that is not a plane,
 // multicopter or helicopter), or one silhouette for every vehicle.

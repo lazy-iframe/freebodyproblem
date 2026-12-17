@@ -645,7 +645,8 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
               : map_full && l.narrow            ? "CARTOGRAPH \xe2\x80\x94 FULLSCREEN"
               : map_full                        ? "CARTOGRAPH \xe2\x80\x94 FULLSCREEN  [ESC]"
               : (mode == CenterMode::VideoOnly) ? "SENSOR FEED"
-              : (mode == CenterMode::MapOnly)   ? "CARTOGRAPH \xe2\x80\x94 2D / NORTH-UP"
+              : (mode == CenterMode::MapOnly)   ? (map_view_is_3d() ? "CARTOGRAPH \xe2\x80\x94 3D / TERRAIN"
+                                                                    : "CARTOGRAPH \xe2\x80\x94 2D / NORTH-UP")
                                                 : "SENSOR FEED / CARTOGRAPH";
             // The strip runs on under the buttons; only the title stops. It
             // is placed where ui_panel_header_at() would put it.

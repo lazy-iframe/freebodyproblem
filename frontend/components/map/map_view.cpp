@@ -189,6 +189,11 @@ bool map_view_center(double& lat, double& lon)
     return true;
 }
 
+bool map_view_is_3d()
+{
+    return s_3d && g_map.initialized;   // as draw_map_view() chooses
+}
+
 void draw_map_view(double lat, double lon, bool has_pos,
                    float heading, bool has_hdg,
                    float win_x, float win_y, float win_w, float win_h,
