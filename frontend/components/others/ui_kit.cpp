@@ -290,10 +290,14 @@ void ui_push_dialog_style()
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,       {  8.0f, 10.0f });
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,     ui_round_control());
     ui_push_popup_frame();
+    // A dialog opened from inside a list is given the list's own fill for the
+    // scrolling areas in it, which would lie over the glass as a solid block.
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ui_popup_bg(ImGui::GetStyleColorVec4(ImGuiCol_ChildBg)));
 }
 
 void ui_pop_dialog_style()
 {
+    ImGui::PopStyleColor();
     ui_pop_popup_frame();
     ImGui::PopStyleVar(3);
 }

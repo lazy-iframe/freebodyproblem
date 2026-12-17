@@ -212,7 +212,7 @@ static void draw_picker_popup(const VehicleState* vs, MavlinkSender* sender,
     }
 
     // ── Left: message list ────────────────────────────────────────────────────
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, bg_child_darker());
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ui_popup_bg(bg_child_darker()));
     ImGui::BeginChild("##msg_list", { left_w, panel_h }, true);
 
     const std::vector<uint32_t> msg_ids = picker_unique_msgs(s_picker_filter);
@@ -264,7 +264,7 @@ static void draw_picker_popup(const VehicleState* vs, MavlinkSender* sender,
     ImGui::SameLine(0, 6);
 
     // ── Right: field list ─────────────────────────────────────────────────────
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, bg_child_darker());
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ui_popup_bg(bg_child_darker()));
     ImGui::BeginChild("##field_list", { right_w, panel_h }, true);
 
     if (s_picker_sel_msg == UINT32_MAX) {
