@@ -485,7 +485,7 @@ void draw_themes_panel(AppSettings& settings, const std::vector<VehicleChip>& ve
     // ── Which GPUs are in use ─────────────────────────────────────────────────
     // Rendering is the system's choice, made when the window opens, so this
     // only says which it made. Video decoding is chosen per feed, in the video
-    // panel's DECODER & OUTPUT; this lists what it can choose from.
+    // panel's DECODER SETTINGS; this lists what it can choose from.
     {
         const GpuInfo& g = gpu_info();
         ImGui::TextDisabled("Rendering  (map, 3D view, interface)");
@@ -505,7 +505,7 @@ void draw_themes_panel(AppSettings& settings, const std::vector<VehicleChip>& ve
             ImGui::TextUnformatted("No GPU decoders found: video is decoded on the CPU.");
         for (const VideoDecodeDevice& d : devs)
             ImGui::TextUnformatted(d.label.c_str());
-        ImGui::TextDisabled("Chosen per feed under DECODER & OUTPUT on the video panel.");
+        ImGui::TextDisabled("Chosen per feed under DECODER SETTINGS on the video panel.");
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
     }

@@ -204,7 +204,8 @@ Three things to expect:
   the space between the menu bar and the Dock; the green button or
   **Ctrl-Cmd-F** gives true full screen.
 
-The bundle keeps only the GStreamer plugins the video view needs: H.264 over UDP,
+The bundle keeps only the GStreamer plugins the video view needs: H.264 and H.265 over UDP
+(RTP or MPEG-TS),
 and the usual H.264, H.265 and MJPEG cameras over RTSP.
 
 

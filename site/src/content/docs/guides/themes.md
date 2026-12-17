@@ -12,8 +12,8 @@ description: Colour themes and how to make your own.
 
 Two switches under **SETTINGS → APPEARANCE** change the look without changing the colors. They are separate, and both work with any theme and with the CRT effects.
 
-- **SIMPLE** (default) or **ROUNDED**: square, solid panels, or rounded panels and controls with a small gap between them
-- **SOLID** (default) or **GLASS**: whether dialogs, menus and tooltips are filled, or frosted and see-through. Glass also frosts the instruments over the fullscreen map
+- **SIMPLE** or **ROUNDED** (default): square, solid panels, or rounded panels and controls with a small gap between them
+- **SOLID** or **GLASS** (default): whether dialogs, menus and tooltips are filled, or frosted and see-through. Glass also frosts the instruments over the fullscreen map
 
 Sliders beside them set the details. They apply as you drag, and **Ctrl**-click types a value:
 

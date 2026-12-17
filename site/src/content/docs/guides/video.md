@@ -7,6 +7,14 @@ description: Live video from the vehicle.
 2. Enter stream URL:
    - RTSP: `rtsp://192.168.1.100:8554/stream`
    - UDP: `udp://0.0.0.0:5600`
+
+   A UDP feed's format is worked out from its packets, and the steps are logged in the terminal. To set it by hand, open **DECODER SETTINGS** and choose under **UDP PAYLOAD**:
+   - **AUTO**: the default. Finds the payload and the codec
+   - **RTP**: H.264 or H.265 straight in RTP. It does not say which, so set **CODEC** too
+   - **MPEG-TS**: a transport stream straight in UDP
+   - **MP2TS IN RTP**: a transport stream inside RTP
+
+   RTSP cameras and MPEG-TS streams say which codec they carry. An RTSP stream can carry MP2TS in RTP too, with nothing to set
 3. Click **START STREAM**
 4. Video will render in center view
 5. With the feed alone in the centre view the button relabels itself

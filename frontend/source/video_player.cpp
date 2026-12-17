@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 
 #ifdef __APPLE__
 #  include <climits>          // PATH_MAX
@@ -97,6 +98,26 @@ void video_player_shutdown()
 // a frame whose width makes w*3 no such multiple would otherwise come out
 // sheared in the texture and in a snapshot.
 
+// Joining a stream between keyframes, libav's H.265 decoder puts out grey and
+// green frames, marked corrupted, until the next one. They are held back until
+// the first clean frame, whatever show_corrupt says: that is for damage to a
+// picture already up. Not for ever, as a stream might never give a clean one.
+static constexpr int64_t HOLD_DAMAGED_US = 10 * G_USEC_PER_SEC;
+
+static bool hold_back(VideoPlayer& vp, GstBuffer* buf)
+{
+    if (vp.clean_seen) return false;
+    if (buf && GST_BUFFER_FLAG_IS_SET(buf, GST_BUFFER_FLAG_CORRUPTED)) {
+        const int64_t now = g_get_monotonic_time();
+        if (!vp.held_since_us) vp.held_since_us = now;
+        if (vp.held_since_us == now)
+            gcs_log("video: joined between keyframes, holding damaged frames back until a clean one");
+        if (now - vp.held_since_us < HOLD_DAMAGED_US) return true;
+    }
+    vp.clean_seen = true;
+    return false;
+}
+
 static GstFlowReturn on_new_sample(GstElement* sink, VideoPlayer* vp)
 {
     GstSample* sample = gst_app_sink_pull_sample(GST_APP_SINK(sink));
@@ -105,6 +126,11 @@ static GstFlowReturn on_new_sample(GstElement* sink, VideoPlayer* vp)
 
     GstBuffer* buf  = gst_sample_get_buffer(sample);
     GstCaps*   caps = gst_sample_get_caps(sample);
+
+    if (hold_back(*vp, buf)) {
+        gst_sample_unref(sample);
+        return GST_FLOW_OK;
+    }
 
     int w = 0, h = 0;
     if (caps) {
@@ -140,8 +166,11 @@ static GstFlowReturn on_new_sample(GstElement* sink, VideoPlayer* vp)
             vp->frame_h   = h;
             vp->new_frame = true;
             // Transition Connecting → Playing on first frame
-            if (vp->state.load(std::memory_order_relaxed) == VideoState::Connecting)
+            if (vp->state.load(std::memory_order_relaxed) == VideoState::Connecting) {
+                gcs_log("video: first picture, %dx%d, %.1f s after connecting", w, h,
+                        (double)(g_get_monotonic_time() - vp->started_us) / G_USEC_PER_SEC);
                 vp->state.store(VideoState::Playing, std::memory_order_release);
+            }
         }
     }
 
@@ -163,9 +192,8 @@ static GstFlowReturn on_new_sample(GstElement* sink, VideoPlayer* vp)
 // be parsed as pipeline syntax, and one with a space or a '!' in it could add
 // elements of its own.
 
-static constexpr const char* kSinkTail =
-    "videoconvert ! video/x-raw,format=RGB"
-    " ! appsink name=videosink drop=true max-buffers=1";
+static constexpr const char* kSink =
+    "video/x-raw,format=RGB ! appsink name=videosink drop=true max-buffers=1";
 
 enum class Scheme { None, Rtsp, Udp };
 
@@ -214,36 +242,62 @@ static bool parse_udp(const char* url, std::string& host, int& port)
     return port > 0 && port <= 65535;
 }
 
-static std::string pipeline_desc(Scheme scheme, const VideoOptions& o)
+// From the source to RGB's converter: what differs between feeds. Put between
+// the source and kSink at once, or, for a UDP feed still to be recognised, when
+// it has been.
+// Caps are spelt out as a capsfilter: a bin's description cannot begin with bare ones.
+static std::string middle_desc(Scheme scheme, const VideoOptions& o)
 {
-    // UDP's stream is known to be H.264, so software means naming libav's decoder;
-    // auto leaves the choice to decodebin. RTSP always goes through decodebin,
+    // UDP's codec is the operator's to say, so software means naming libav's decoder
+    // for it; auto leaves the choice to decodebin. RTSP always goes through decodebin,
     // told when to keep to software (see build()).
-    const std::string decoder = o.decoder == (int)VideoDecoder::Software ? "avdec_h264 name=vdec"
+    const bool        h265    = o.codec == (int)VideoCodec::H265;
+    const std::string codec   = h265 ? "h265" : "h264";
+    const std::string decoder = o.decoder == (int)VideoDecoder::Software ? "avdec_" + codec + " name=vdec"
                                                                          : "decodebin name=dec";
     switch (scheme) {
     // ── RTSP ─────────────────────────────────────────────────────────────────
     // rtspsrc latency=0 is aggressive but suitable for a LAN drone link.
     // Use latency=100 or higher over WAN if frames stutter.
     case Scheme::Rtsp:
-        return std::string("rtspsrc name=src latency=0 ! decodebin name=dec ! ") + kSinkTail;
-    // ── UDP RTP H.264 ────────────────────────────────────────────────────────
+        return "decodebin name=dec ! videoconvert name=mid_out";
+    // ── UDP: H.264 or H.265 in RTP, or an MPEG transport stream ──────────────
     // Standard ArduPilot / PX4 companion-video stream (default port 5600).
     // URL format: udp://0.0.0.0:5600
     case Scheme::Udp:
-        return "udpsrc name=src"
-               " ! application/x-rtp,clock-rate=90000,encoding-name=H264,payload=96"
-               " ! rtph264depay ! h264parse ! " + decoder + " ! " + std::string(kSinkTail);
+        if (o.payload != (int)VideoPayload::Rtp) {
+            // The stream names its codec, so decodebin picks the decoder, as for
+            // RTSP. The caps after tsdemux take the picture and leave any sound
+            // or KLV metadata alone.
+            const char* const unwrap = o.payload == (int)VideoPayload::RtpMpegTs
+                ? "capsfilter name=mid_in caps=\"application/x-rtp,media=video,clock-rate=90000,encoding-name=MP2T,payload=33\" ! rtpmp2tdepay"
+                : "capsfilter name=mid_in caps=\"video/mpegts,systemstream=true\"";
+            return std::string(unwrap) +
+                   " ! tsdemux ! video/x-h264;video/x-h265;video/mpeg ! decodebin name=dec ! videoconvert name=mid_out";
+        }
+        return std::string("capsfilter name=mid_in caps=\"application/x-rtp,media=video,clock-rate=90000,encoding-name=") +
+               (h265 ? "H265" : "H264") + ",payload=96\""
+               " ! rtp" + codec + "depay ! " + codec + "parse ! " + decoder + " ! videoconvert name=mid_out";
     case Scheme::None:
         break;
     }
     return {};
 }
 
+static std::string pipeline_desc(Scheme scheme, const VideoOptions& o)
+{
+    if (scheme == Scheme::Udp && o.payload == (int)VideoPayload::Auto)
+        return std::string("udpsrc name=src  capsfilter name=tail caps=") + kSink;
+    return (scheme == Scheme::Rtsp ? "rtspsrc name=src latency=0 ! " : "udpsrc name=src ! ") +
+           middle_desc(scheme, o) + " ! " + kSink;
+}
+
 // ── Decoder and output options ────────────────────────────────────────────────
 
 VideoOptions video_options_clamped(VideoOptions o)
 {
+    o.payload        = std::clamp(o.payload, (int)VideoPayload::Rtp, (int)VideoPayload::Auto);
+    o.codec          = std::clamp(o.codec, (int)VideoCodec::H264, (int)VideoCodec::H265);
     o.decoder        = std::clamp(o.decoder, (int)VideoDecoder::Software, (int)VideoDecoder::Device);
     if (o.decoder == (int)VideoDecoder::Device && o.device.empty()) o.decoder = (int)VideoDecoder::Auto;
     o.decode_threads = std::clamp(o.decode_threads, (int)VideoDecodeThreads::Single,
@@ -274,6 +328,9 @@ static void apply_decoder_options(GstElement* e, const VideoOptions& o)
             g_object_set(e, "max-display-delay", 0, nullptr);
         return;
     }
+
+    // A stream's sound gets a libav decoder too, from decodebin, with none of these.
+    if (!g_object_class_find_property(klass, "max-threads")) return;
 
     switch ((VideoDecodeThreads)o.decode_threads) {
     case VideoDecodeThreads::Single:
@@ -443,6 +500,14 @@ static constexpr int64_t STALL_US = 5 * G_USEC_PER_SEC;
 // handshake. UDP is not timed: it only listens, and waits for a sender.
 static constexpr int64_t RTSP_CONNECT_US = 15 * G_USEC_PER_SEC;
 
+// A recognised UDP feed with no picture for this long: the sender may have
+// changed to something else, or been misread. Longer than any sane gap between
+// keyframes.
+static constexpr int64_t FOUND_NO_PICTURE_US = 30 * G_USEC_PER_SEC;
+
+// How often to say that a UDP feed still being recognised is silent.
+static constexpr int64_t SAY_QUIET_US = 5 * G_USEC_PER_SEC;
+
 static int64_t backoff_us(int failures)
 {
     static constexpr int STEPS_S[] = { 1, 2, 4, 8, 10 };
@@ -455,6 +520,12 @@ static int64_t backoff_us(int failures)
 static void teardown(VideoPlayer& vp)
 {
     if (vp.pipeline) {
+        // The source's thread may be adding the rest of the pipeline at this
+        // moment (on_udp_packet): let it finish, and have it add nothing after.
+        {
+            std::lock_guard<std::mutex> lk(vp.graph_mtx);
+            vp.closing = true;
+        }
         gst_element_set_state(vp.pipeline, GST_STATE_NULL);
         gst_object_unref(vp.pipeline);
         vp.pipeline = nullptr;
@@ -463,6 +534,7 @@ static void teardown(VideoPlayer& vp)
         gst_object_unref(vp.appsink);
         vp.appsink = nullptr;
     }
+    vp.detect.store(VideoPlayer::NotUsed, std::memory_order_release);
     std::lock_guard<std::mutex> lk(vp.frame_mtx);
     vp.frame_data.clear();
     vp.frame_w   = 0;
@@ -486,6 +558,101 @@ static void fail(VideoPlayer& vp, const char* why)
     }
 }
 
+// Software only, where decodebin chooses: it would take a GPU's decoder first.
+// One device first, where one was chosen.
+static void set_up_decodebin(VideoPlayer& vp, GstElement* bin)
+{
+    GstElement* dec = gst_bin_get_by_name(GST_BIN(bin), "dec");
+    if (!dec) return;
+    if (vp.opts.decoder == (int)VideoDecoder::Software &&
+        g_object_class_find_property(G_OBJECT_GET_CLASS(dec), "force-sw-decoders"))
+        g_object_set(dec, "force-sw-decoders", TRUE, nullptr);
+    if (vp.opts.decoder == (int)VideoDecoder::Device)
+        g_signal_connect(dec, "autoplug-factories", G_CALLBACK(on_autoplug_factories), &vp);
+    gst_object_unref(dec);
+}
+
+// ── Recognising a UDP feed ────────────────────────────────────────────────────
+//
+// With the payload on Auto the pipeline starts as a source and a sink with
+// nothing between them. Packets are looked at and dropped here until they give
+// the format away; then the rest is put in and the packet that did it goes on
+// through, all on the source's own thread. Starting again with the right
+// pipeline would be simpler, and would lose the keyframe that packet begins.
+
+static bool add_middle(VideoPlayer& vp, GstElement* src)
+{
+    const std::string desc = middle_desc(Scheme::Udp, vp.found);
+    gcs_log("video: pipeline: udpsrc ! %s ! %s", desc.c_str(), kSink);
+    GError*     err = nullptr;
+    GstElement* mid = gst_parse_bin_from_description(desc.c_str(), FALSE, &err);
+    if (!mid || err) {
+        GST_ELEMENT_ERROR(src, CORE, MISSING_PLUGIN, ("%s", err ? err->message : "no decoder pipeline"), (nullptr));
+        if (err) g_error_free(err);
+        if (mid) gst_object_unref(gst_object_ref_sink(mid));
+        return false;
+    }
+    // Its two ends, by name. Left to find them itself, the parser would take the
+    // sink of a decodebin that tsdemux has yet to be linked to for the way in.
+    for (const auto& [el_name, pad_name] : { std::pair{ "mid_in", "sink" }, std::pair{ "mid_out", "src" } }) {
+        GstElement* el  = gst_bin_get_by_name(GST_BIN(mid), el_name);
+        GstPad*     pad = gst_element_get_static_pad(el, pad_name);
+        gst_element_add_pad(mid, gst_ghost_pad_new(pad_name, pad));
+        gst_object_unref(pad);
+        gst_object_unref(el);
+    }
+    // The decoder's own options go on as the bin joins the pipeline, through
+    // on_deep_element_added.
+    set_up_decodebin(vp, mid);
+
+    GstElement* tail = gst_bin_get_by_name(GST_BIN(vp.pipeline), "tail");
+    gst_bin_add(GST_BIN(vp.pipeline), mid);
+    // From the sink back, so that nothing is pushed at what is not ready for it.
+    const bool ok = tail && gst_element_link(mid, tail) && gst_element_sync_state_with_parent(mid) &&
+                    gst_element_link(src, mid);
+    if (tail) gst_object_unref(tail);
+    if (!ok) GST_ELEMENT_ERROR(src, CORE, PAD, ("The decoder could not be put in the pipeline"), (nullptr));
+    return ok;
+}
+
+static GstPadProbeReturn on_udp_packet(GstPad* pad, GstPadProbeInfo* info, gpointer data)
+{
+    auto& vp = *static_cast<VideoPlayer*>(data);
+
+    // Found already, and the rest could not be added: nothing to do but wait for
+    // poll to take the pipeline down.
+    if (vp.detect.load(std::memory_order_relaxed) == VideoPlayer::Found) return GST_PAD_PROBE_DROP;
+
+    const auto settled_by = [&](GstBuffer* buf) {
+        GstMapInfo map;
+        if (!gst_buffer_map(buf, &map, GST_MAP_READ)) return false;
+        vp.udp_packets.fetch_add(1, std::memory_order_relaxed);
+        const bool yes = video_detect_packet(vp.looking, map.data, map.size, vp.found);
+        gst_buffer_unmap(buf, &map);
+        return yes;
+    };
+    bool settled = false;
+    if (info->type & GST_PAD_PROBE_TYPE_BUFFER_LIST) {
+        GstBufferList* list = gst_pad_probe_info_get_buffer_list(info);
+        for (guint i = 0; !settled && i < gst_buffer_list_length(list); ++i)
+            settled = settled_by(gst_buffer_list_get(list, i));
+    } else {
+        settled = settled_by(gst_pad_probe_info_get_buffer(info));
+    }
+    if (!settled) return GST_PAD_PROBE_DROP;
+
+    std::lock_guard<std::mutex> lk(vp.graph_mtx);
+    if (vp.closing) return GST_PAD_PROBE_DROP;
+    vp.found_us.store(g_get_monotonic_time(), std::memory_order_relaxed);
+    vp.detect.store(VideoPlayer::Found, std::memory_order_release);
+    GstElement* src = gst_pad_get_parent_element(pad);
+    if (!src) return GST_PAD_PROBE_DROP;
+    const bool ok = add_middle(vp, src);
+    gst_object_unref(src);
+    // On failure the error is on the bus, for poll to act on.
+    return ok ? GST_PAD_PROBE_REMOVE : GST_PAD_PROBE_DROP;
+}
+
 // Build and play the pipeline for vp.url. On failure, fail() has been called.
 static void build(VideoPlayer& vp)
 {
@@ -493,6 +660,8 @@ static void build(VideoPlayer& vp)
     vp.state.store(VideoState::Connecting, std::memory_order_release);
     vp.started_us = g_get_monotonic_time();
     vp.last_frame_us.store(0, std::memory_order_relaxed);
+    vp.clean_seen    = false;
+    vp.held_since_us = 0;
 
     const Scheme scheme = url_scheme(vp.url);
     if (scheme == Scheme::None) {
@@ -539,18 +708,26 @@ static void build(VideoPlayer& vp)
         g_object_set(src, "location", vp.url, nullptr);
     else
         g_object_set(src, "address", udp_host.c_str(), "port", udp_port, nullptr);
+    if (scheme == Scheme::Udp && vp.opts.payload == (int)VideoPayload::Auto) {
+        gcs_log("video detect: listening on %s port %d, format not known yet; waiting for packets",
+                udp_host.c_str(), udp_port);
+        vp.looking       = VideoDetect{};
+        vp.closing       = false;   // no other thread yet
+        vp.found         = vp.opts;
+        vp.quiet_said_us = vp.started_us;
+        vp.udp_packets.store(0, std::memory_order_relaxed);
+        vp.detect.store(VideoPlayer::Looking, std::memory_order_release);
+        GstPad* pad = gst_element_get_static_pad(src, "src");
+        gst_pad_add_probe(pad, (GstPadProbeType)(GST_PAD_PROBE_TYPE_BUFFER | GST_PAD_PROBE_TYPE_BUFFER_LIST),
+                          on_udp_packet, &vp, nullptr);
+        gst_object_unref(pad);
+    } else if (scheme == Scheme::Udp) {
+        gcs_log("video: listening on %s port %d for %s, as set in DECODER SETTINGS; not detecting",
+                udp_host.c_str(), udp_port, video_format_name(vp.opts));
+    }
     gst_object_unref(src);
 
-    // Software only, where decodebin chooses: it would take a GPU's decoder first.
-    // One device first, where one was chosen.
-    if (GstElement* dec = gst_bin_get_by_name(GST_BIN(vp.pipeline), "dec")) {
-        if (vp.opts.decoder == (int)VideoDecoder::Software &&
-            g_object_class_find_property(G_OBJECT_GET_CLASS(dec), "force-sw-decoders"))
-            g_object_set(dec, "force-sw-decoders", TRUE, nullptr);
-        if (vp.opts.decoder == (int)VideoDecoder::Device)
-            g_signal_connect(dec, "autoplug-factories", G_CALLBACK(on_autoplug_factories), &vp);
-        gst_object_unref(dec);
-    }
+    set_up_decodebin(vp, vp.pipeline);
 
     // Decoder: set now if it is already there (UDP), and as it arrives (decodebin).
     if (GstElement* dec = gst_bin_get_by_name(GST_BIN(vp.pipeline), "vdec")) {
@@ -656,5 +833,17 @@ void video_player_poll(VideoPlayer& vp)
     } else if (st == VideoState::Connecting && url_scheme(vp.url) == Scheme::Rtsp &&
                now - vp.started_us > RTSP_CONNECT_US) {
         fail(vp, "no picture 15 s after connecting");
+    } else if (st == VideoState::Connecting) {
+        const int detect = vp.detect.load(std::memory_order_acquire);
+        if (detect == VideoPlayer::Looking && !vp.udp_packets.load(std::memory_order_relaxed) &&
+            now - vp.quiet_said_us > SAY_QUIET_US) {
+            vp.quiet_said_us = now;
+            gcs_log("video detect: nothing received on %s after %d s. Is the sender using this port, and is "
+                    "no other program listening on it?", vp.url, (int)((now - vp.started_us) / G_USEC_PER_SEC));
+        } else if (detect == VideoPlayer::Found &&
+                   now - vp.found_us.load(std::memory_order_relaxed) > FOUND_NO_PICTURE_US) {
+            gcs_log("video detect: no picture 30 s after finding %s; starting over", video_format_name(vp.found));
+            fail(vp, "no picture 30 s after the format was found");
+        }
     }
 }

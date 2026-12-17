@@ -48,8 +48,21 @@ enum class VideoDecodeThreads : int {
 // take the stream, or not start, the rest are tried in Auto's order.
 enum class VideoDecoder : int { Software = 0, Auto = 1, Device = 2 };
 
+// What a UDP feed in plain RTP carries. RTP does not say, so the operator does; RTSP
+// does, and this is not used for it.
+enum class VideoCodec : int { H264 = 0, H265 = 1 };
+
+// How a UDP feed is wrapped: the codec straight in RTP, or an MPEG transport
+// stream, either bare in the datagrams or itself in RTP (RFC 2250). A transport
+// stream says which codec it carries, so VideoCodec is only for Rtp.
+// Auto works out which from the packets, codec included (video_detect.hpp).
+enum class VideoPayload : int { Rtp = 0, MpegTs = 1, RtpMpegTs = 2, Auto = 3 };
+
 struct VideoOptions {
+    // ── UDP feeds
+    int  payload        = (int)VideoPayload::Auto;
     // ── Decoder
+    int  codec          = (int)VideoCodec::H264;
     int  decoder        = (int)VideoDecoder::Software;
     std::string device;   // with Device: a VideoDecodeDevice's id
     // These two only for the software decoder.
@@ -68,7 +81,7 @@ struct VideoOptions {
 
     bool operator==(const VideoOptions& o) const
     {
-        return decoder == o.decoder && device == o.device && decode_threads == o.decode_threads && show_corrupt == o.show_corrupt &&
+        return payload == o.payload && codec == o.codec && decoder == o.decoder && device == o.device && decode_threads == o.decode_threads && show_corrupt == o.show_corrupt &&
                sync == o.sync && drop_late == o.drop_late;
     }
     bool operator!=(const VideoOptions& o) const { return !(*this == o); }

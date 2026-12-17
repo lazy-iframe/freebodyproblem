@@ -23,6 +23,7 @@
 #include <mutex>
 #include <vector>
 
+#include "frontend/source/video_detect.hpp"
 #include "frontend/source/video_options.hpp"
 
 #include <gst/gst.h>
@@ -57,6 +58,23 @@ struct VideoPlayer {
     int64_t retry_at_us = 0;   // g_get_monotonic_time(), while Waiting
     int64_t started_us  = 0;   // when the pipeline was last built
     std::atomic<int64_t> last_frame_us { 0 };
+
+    // Streaming thread; reset by build() before the pipeline plays.
+    bool    clean_seen    = false;   // an undamaged frame has come since it was built
+    int64_t held_since_us = 0;       // first damaged frame held back, 0 for none
+
+    // Finding out what a UDP feed is, when its payload is Auto (see on_udp_packet
+    // in video_player.cpp). `found` is written once, before detect goes to Found,
+    // and read only after.
+    enum Detect { NotUsed, Looking, Found };
+    std::atomic<int>     detect { NotUsed };
+    std::atomic<int>     udp_packets { 0 };
+    std::atomic<int64_t> found_us { 0 };
+    VideoDetect  looking;              // streaming thread
+    VideoOptions found;                // opts, with the payload and codec found
+    int64_t      quiet_said_us = 0;    // UI thread: when silence was last logged
+    std::mutex   graph_mtx;            // held while the source's thread adds to the pipeline
+    bool         closing = false;      // under graph_mtx: being taken down, add nothing
 
     GstElement* pipeline = nullptr;
     GstElement* appsink  = nullptr;

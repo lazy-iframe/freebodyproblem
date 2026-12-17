@@ -499,6 +499,7 @@ add_executable(freebodyproblem MACOSX_BUNDLE
     frontend/elements/center_view.cpp
     frontend/components/others/splash_screen.cpp
     frontend/source/video_player.cpp
+    frontend/source/video_detect.cpp
     frontend/components/map/map_view.cpp
     frontend/components/map/map2d/input.cpp
     frontend/components/map/map2d/menus.cpp
@@ -746,6 +747,7 @@ if(APPLE)
         udp                 # udpsrc
         rtsp                # rtspsrc
         rtp                 # rtph264depay and the other depayloaders
+        mpegtsdemux         # tsdemux, for MPEG-TS over UDP
         rtpmanager          # rtpbin and its jitter buffer, inside rtspsrc
         videoparsersbad     # h264parse, h265parse
         libav               # avdec_h264, avdec_h265

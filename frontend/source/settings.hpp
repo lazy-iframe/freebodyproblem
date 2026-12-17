@@ -72,8 +72,8 @@ struct AppSettings {
 
     // ── Look ──────────────────────────────────────────────────────────────────
     // Separate from the theme and from each other; see "The look" in theme.hpp.
-    bool rounded = false;   // false: Simple, the square, seamed house style
-    bool glass   = false;   // false: Solid dialogs, menus and tooltips
+    bool rounded = true;    // false: Simple, square and seamed
+    bool glass   = true;    // false: Solid dialogs, menus and tooltips
     float corner_radius      = UI_RADIUS_DEFAULT;   // Rounded: a button's, px; the rest follow
     float glass_blur         = UI_BLUR_DEFAULT;     // Glass: 0..1
     float glass_transparency = UI_CLEAR_DEFAULT;    // Glass: 0..UI_CLEAR_MAX

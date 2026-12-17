@@ -38,6 +38,7 @@
 #include <GLFW/glfw3.h>   // brings in OpenGL3 core header
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -64,7 +65,7 @@ static int  s_proto_sel    = 0;   // 0 = RTSP, 1 = UDP
 // until center_view_video_init().
 static AppSettings* s_settings = nullptr;
 
-// The decoder and output options in force; see the options form below.
+// The decoder settings in force; see their form below.
 static VideoOptions video_options();
 
 // Centre view display mode
@@ -206,9 +207,9 @@ void center_view_video_init(AppSettings* settings)
     }
 }
 
-// ── Decoder and output options form ───────────────────────────────────────────
+// ── Decoder settings form ─────────────────────────────────────────────────────
 //
-// Under the URL, folded away until asked for. Kept in settings, and applied
+// To the right of the URL form, folded away until asked for. Kept in settings, and applied
 // when the feed is next connected: the form is only on screen while it is not.
 
 static VideoOptions s_local_opts;   // before center_view_video_init, or without settings
@@ -239,6 +240,58 @@ static void option_tip(const char* text)
 static void draw_video_options(float form_w)
 {
     VideoOptions o = video_options();
+
+    // Only a UDP feed has to be told. The buttons are dead for RTSP, not gone,
+    // so that the form does not jump about as the URL is typed.
+    const bool udp = std::strncmp(s_url_buf, "udp://", 6) == 0;
+    ImGui::TextDisabled("%s", udp ? "UDP PAYLOAD" : "UDP PAYLOAD  \xc2\xb7  NOT FOR RTSP");
+    ImGui::BeginDisabled(!udp);
+    {
+        struct Payload { const char* label; VideoPayload v; const char* tip; };
+        static const Payload PAYLOADS[] = {
+            { "AUTO##vpay",      VideoPayload::Auto,
+              "Work out the payload and codec from the packets themselves. The steps are logged." },
+            { "RTP##vpay",       VideoPayload::Rtp,
+              "H.264 or H.265 straight in RTP: GStreamer's rtph264pay or rtph265pay, and most "
+              "companion computers." },
+            { "MPEG-TS##vpay",   VideoPayload::MpegTs,
+              "An MPEG transport stream straight in UDP: FFmpeg's -f mpegts to a udp:// address, "
+              "and many encoders and gimbals." },
+            { "MP2TS IN RTP##vpay", VideoPayload::RtpMpegTs,
+              "An MPEG transport stream inside RTP: FFmpeg's -f rtp_mpegts, GStreamer's rtpmp2tpay." },
+        };
+        const float w = (form_w - 4.0f) * 0.5f;
+        for (int i = 0; i < 4; ++i) {
+            if (i % 2) ImGui::SameLine(0, 4);
+            if (ui_grid_button(PAYLOADS[i].label, { w, 22.0f }, udp && o.payload == (int)PAYLOADS[i].v))
+                o.payload = (int)PAYLOADS[i].v;
+            option_tip(PAYLOADS[i].tip);
+        }
+    }
+    ImGui::EndDisabled();
+
+    // A transport stream says which codec it carries, as RTSP does, and Auto finds out.
+    const bool ask_codec = udp && o.payload == (int)VideoPayload::Rtp;
+    ImGui::Spacing();
+    ImGui::TextDisabled("%s", ask_codec ? "CODEC"
+                              : udp && o.payload == (int)VideoPayload::Auto ? "CODEC  \xc2\xb7  DETECTED"
+                                                                            : "CODEC  \xc2\xb7  SET BY THE STREAM");
+    ImGui::BeginDisabled(!ask_codec);
+    {
+        const float  w = (form_w - 4.0f) * 0.5f;
+        const char*  tip = ask_codec ? "What the camera or companion computer sends. RTP alone does not say, so "
+                                       "with the wrong one chosen there is no picture."
+                                     : "RTSP and MPEG-TS say which codec they carry, and AUTO finds it out. "
+                                       "This is for udp:// feeds with the payload set to RTP.";
+        if (ui_grid_button("H.264##vcodec", { w, 22.0f }, ask_codec && o.codec == (int)VideoCodec::H264))
+            o.codec = (int)VideoCodec::H264;
+        option_tip(tip);
+        ImGui::SameLine(0, 4);
+        if (ui_grid_button("H.265 (HEVC)##vcodec", { w, 22.0f }, ask_codec && o.codec == (int)VideoCodec::H265))
+            o.codec = (int)VideoCodec::H265;
+        option_tip(tip);
+    }
+    ImGui::EndDisabled();
 
     ImGui::Spacing();
     ImGui::TextDisabled("DECODER");
@@ -765,11 +818,32 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
                                   (wsz.y - tsz.y) * 0.5f });
             ImGui::TextDisabled("%s", msg);
 
+            float y = (wsz.y + tsz.y) * 0.5f + 6.0f;
+
+            // A UDP feed in another codec or payload may give no error, only no picture.
+            if (std::strncmp(s_vp.url, "udp://", 6) == 0) {
+                char hint[128];
+                const int detect = s_vp.detect.load(std::memory_order_acquire);
+                if (detect == VideoPlayer::Found)
+                    std::snprintf(hint, sizeof(hint), "Found %s. Waiting for a picture.",
+                                  video_format_name(s_vp.found));
+                else if (s_vp.opts.payload != (int)VideoPayload::Auto)
+                    std::snprintf(hint, sizeof(hint), "Expecting %s. Change it under DECODER SETTINGS.",
+                                  video_format_name(s_vp.opts));
+                else if (detect == VideoPlayer::Looking && s_vp.udp_packets.load(std::memory_order_relaxed))
+                    std::snprintf(hint, sizeof(hint), "Receiving packets. Working out the format.");
+                else
+                    std::snprintf(hint, sizeof(hint), "No packets received yet.");
+                ImGui::SetCursorPos({ (wsz.x - ImGui::CalcTextSize(hint).x) * 0.5f, y });
+                ImGui::TextDisabled("%s", hint);
+                y += tsz.y + 6.0f;
+            }
+
             // Why the last attempt failed, under it, while there is one.
             if (s_vp.error_msg[0]) {
                 const float wrap_w = std::min(wsz.x - 32.0f, 420.0f);
                 const ImVec2 esz = ImGui::CalcTextSize(s_vp.error_msg, nullptr, false, wrap_w);
-                ImGui::SetCursorPos({ (wsz.x - esz.x) * 0.5f, (wsz.y + tsz.y) * 0.5f + 6.0f });
+                ImGui::SetCursorPos({ (wsz.x - esz.x) * 0.5f, y });
                 ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap_w);
                 ImGui::TextColored(col_error_alt(), "%s", s_vp.error_msg);
                 ImGui::PopTextWrapPos();
@@ -780,14 +854,24 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
         // ── Idle / Error — configuration form ─────────────────────────────────
         } else {
             const ImVec2 wsz    = ImGui::GetWindowSize();
-            const float  form_w = 340.0f;
             const bool   is_err = (state == VideoState::Error);
 
-            // Centred on its height as last drawn: it grows when the options
-            // are opened. Never up under the banner when the pane is short.
+            // The decoder settings open to the right of the form, and the two
+            // are centred as a pair. Both give up width in a narrow pane.
+            static bool     s_opts_open = false;
+            constexpr float FORM_W = 340.0f, OPTS_W = 320.0f, GAP = 12.0f, EDGE = 12.0f;
+            const float fit    = std::min(1.0f, (wsz.x - 2.0f * EDGE - GAP) / (FORM_W + OPTS_W));
+            const float form_w = s_opts_open ? std::floor(FORM_W * fit) : FORM_W;
+            const float opts_w = std::floor(OPTS_W * fit);
+            const float all_w  = s_opts_open ? form_w + GAP + opts_w : form_w;
+
+            // Each centred on its height as last drawn. Never up under the
+            // banner when the pane is short.
+            const float  top      = UI_HEADER_H + 8.0f;
+            const float  form_x   = std::floor((wsz.x - all_w) * 0.5f);
             static float s_form_h = 100.0f;
-            ImGui::SetCursorPos({ (wsz.x - form_w) * 0.5f,
-                                  std::max(UI_HEADER_H + 8.0f, (wsz.y - s_form_h) * 0.5f) });
+            ImGui::SetCursorPos({ form_x, std::max(top, (wsz.y - s_form_h) * 0.5f) });
+            bool toggle_opts = false;   // after the frame: the widths above are for this one
             ImGui::BeginGroup();
 
             // ── Protocol selector ─────────────────────────────────────────────
@@ -813,15 +897,10 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
             ImGui::InputText("##video_url", s_url_buf, sizeof(s_url_buf));
             ImGui::PopStyleVar();
 
-            // ── Decoder and output options ────────────────────────────────────
-            static bool s_opts_open = false;
+            // ── Decoder settings, opened to the right ─────────────────────────
             ImGui::Spacing();
-            const bool customised = video_options() != VideoOptions{};
-            if (ui_grid_button(customised ? "DECODER & OUTPUT  \xc2\xb7  CHANGED###video_opts"
-                                          : "DECODER & OUTPUT###video_opts",
-                               { form_w, 22.0f }, s_opts_open))
-                s_opts_open = !s_opts_open;
-            if (s_opts_open) draw_video_options(form_w);
+            if (ui_grid_button("DECODER SETTINGS##video_opts", { form_w, 22.0f }, s_opts_open))
+                toggle_opts = true;
 
             // ── Error message ─────────────────────────────────────────────────
             if (is_err) {
@@ -841,6 +920,25 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
 
             ImGui::EndGroup();
             s_form_h = ImGui::GetItemRectSize().y;
+
+            if (s_opts_open) {
+                static float s_opts_h = 360.0f;
+                const float  max_h = std::max(80.0f, wsz.y - top - 8.0f);
+                ImGui::SetCursorPos({ form_x + form_w + GAP,
+                                      std::max(top, (wsz.y - std::min(s_opts_h, max_h)) * 0.5f) });
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 10.0f, 8.0f });
+                ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, ui_round_control());
+                // As tall as what is in it, and scrolling once the pane is shorter.
+                ImGui::SetNextWindowSizeConstraints({ opts_w, 0.0f }, { opts_w, max_h });
+                if (ImGui::BeginChild("##video_opts_panel", { opts_w, 0.0f },
+                                      ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY |
+                                      ImGuiChildFlags_AlwaysAutoResize))
+                    draw_video_options(ImGui::GetContentRegionAvail().x);
+                ImGui::EndChild();
+                ImGui::PopStyleVar(2);
+                s_opts_h = ImGui::GetItemRectSize().y;
+            }
+            if (toggle_opts) s_opts_open = !s_opts_open;
         }
 
         // ── Feed banner ───────────────────────────────────────────────────────

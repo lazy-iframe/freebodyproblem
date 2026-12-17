@@ -602,18 +602,18 @@ inline bool theme_is_light()
 //
 // Two choices apart from the colours and from each other, so any theme can be
 // worn in all four ways:
-//   Simple / Rounded — Simple is the house style, square and seamed. Rounded
+//   Simple / Rounded — Simple is square and seamed. Rounded, the default,
 //     rounds the controls and sets each panel as a card on the backdrop.
 //     The colours and line weights are the same in both.
-//   Solid / Glass — whether what floats over the rest of the app (dialogs,
+//   Solid / Glass (the default) — whether what floats over the rest of the app (dialogs,
 //     menus, tooltips, the map's instruments) is filled, or is a pane of
 //     frosted glass (components/others/glass.hpp).
 //
 // Everything that shapes a box asks one of these, and in Simple they all answer
 // with what was always there: 0, square.
 
-inline bool g_ui_rounded  = false;   // AppSettings::rounded
-inline bool g_ui_glass    = false;   // AppSettings::glass
+inline bool g_ui_rounded  = true;    // AppSettings::rounded
+inline bool g_ui_glass    = true;    // AppSettings::glass
 inline bool g_ui_glass_ok = false;   // this driver can draw glass: glass_init()
 
 // Set by the sliders under the switches. The defaults, and AppSettings' too.

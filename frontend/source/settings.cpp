@@ -441,6 +441,10 @@ void settings_load(AppSettings& out)
     if (root.contains("video_options") && root["video_options"].is_object()) {
         const json& v = root["video_options"];
         VideoOptions& o = out.video_options;
+        if (v.contains("payload") && v["payload"].is_number_integer())
+            o.payload = std::clamp(v["payload"].get<int>(), (int)VideoPayload::Rtp, (int)VideoPayload::Auto);
+        if (v.contains("codec") && v["codec"].is_number_integer())
+            o.codec = std::clamp(v["codec"].get<int>(), (int)VideoCodec::H264, (int)VideoCodec::H265);
         if (v.contains("decoder") && v["decoder"].is_number_integer())
             o.decoder = v["decoder"].get<int>();
         if (v.contains("device") && v["device"].is_string())
@@ -548,6 +552,8 @@ void settings_save(const AppSettings& s)
     root["video_url"]           = s.video_url;
     root["video_connect"]       = s.video_connect;
     root["video_options"]       = {
+        { "payload",        s.video_options.payload },
+        { "codec",          s.video_options.codec },
         { "decoder",        s.video_options.decoder },
         { "device",         s.video_options.device },
         { "decode_threads", s.video_options.decode_threads },
