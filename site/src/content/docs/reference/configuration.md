@@ -20,7 +20,8 @@ safe — tiles are refetched on demand.
 Each map source caches in its own folder there, except Google with an API key, whose tiles are
 not written to disk.
 
-Telemetry logs and video snapshots go to the save folder, in `tlogs` and `snapshots`:
+Telemetry logs, video snapshots and offline maps go to the save folder, in `tlogs`, `snapshots`
+and `offline_maps`:
 `$XDG_DATA_HOME`/`~/.local/share/freebodyproblem` on Linux, `~/Documents/freebodyproblem`
 on macOS and `Documents\freebodyproblem` on Windows, unless `save_dir` names another.
 Nothing clears that folder but you.
@@ -36,7 +37,8 @@ Settings contents:
 - **GCS system ID**: `gcs_sysid`, 0 to 255, default 255. Set in **SETTINGS → MAVLINK**. On ArduPilot, set `MAV_GCS_SYSID` (`SYSID_MYGCS` on older firmware) to match, because joystick, RC override and GCS failsafe only answer to that ID
 - **Files**: `save_dir`, the save folder, empty for the default, and `tlog_enabled`, default on. Both set in **SETTINGS → FILES**
 - **Vehicle names**: `vehicle_names`, link and sysid (`udp:0.0.0.0:14550/1`) → the name given in the **CONNECTION** tab's **VEHICLES** list
-- **Video URL**: Last used stream source
+- **Video**: `video_url`, the last stream used, `video_connect`, whether to connect to it at startup, and `video_options`, what **DECODER SETTINGS** holds
+- **Connection form**: what the **CONNECTION** tab last held, filled in at the next start
 - **Joystick**: `joystick_profiles`, one per device GUID: calibration, stick and button bindings, virtual channels and RC override bindings
 - **MCP server**: `mcp_enabled`, `mcp_port` (default 8737), `mcp_token`, `mcp_actions_enabled`, `mcp_auto_allow` (action name → runs without asking) and `mcp_instructions` — all set from the SETTINGS tab's **ASSISTANT (MCP)** section, and read by the `freebodyproblem-mcp` adapter for the port and token
 

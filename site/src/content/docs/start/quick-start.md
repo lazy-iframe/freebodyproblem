@@ -13,6 +13,8 @@ description: Connect to a vehicle and find your way around.
 5. Click **CONNECT**
 6. Telemetry will auto-configure and display within seconds
 
+The form remembers its settings for the next start, but never connects by itself.
+
 Connecting again does not replace the link you already have — it adds another.
 Open as many as you need; each appears in the **LINKS** list below the connect
 form with its status, how many vehicles have been heard on it, and a button to

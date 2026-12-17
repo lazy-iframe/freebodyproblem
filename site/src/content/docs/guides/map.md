@@ -4,20 +4,22 @@ description: The moving map, the fleet on it, GO HERE, and the map in 3D.
 ---
 
 The map draws every vehicle that has a position, not only the one the panels
-are following. Each aircraft carries a label above it — `(2) SYS 1`, the GCS's
-number then the sysid it reports — and under that its height above the terrain
-data, red and saying **BELOW TERRAIN** when it is inside it. The selected
+are following. The selected aircraft carries a label above it — `(2) SYS 1`, the
+GCS's number then the sysid it reports, or the name you gave it — and under that
+its height above the terrain data and its distance from home. The others carry
+only their sysid, to keep the map readable with several up. Any aircraft inside
+the terrain data says **BELOW TERRAIN** in red. The selected
 aircraft keeps full colour and a heading line run out to the edge of the panel,
 while the rest are dimmed with a short stub so three aircraft do not lay three
-dotted lines across the imagery. The selected aircraft also has a dotted line to its home: cyan and **LOS**, or red and **NO LOS** where the terrain data or the curve of the earth stands between them. The curve is taken at the 4/3 earth radius usual for radio. The terrain data is coarse and knows no trees or buildings, so this is a guide and not a radio link prediction. Each label and the panel also read **HOME**, the distance from that aircraft's home over the ground, along the WGS84 geodesic. A point being placed in 3D, a waypoint being dragged and the **GO HERE** menu give the same for the point itself.
+dotted lines across the imagery. The selected aircraft also has a dotted line to its home: cyan and **LOS**, or red and **NO LOS** where the terrain data or the curve of the earth stands between them. The curve is taken at the 4/3 earth radius usual for radio. The terrain data is coarse and knows no trees or buildings, so this is a guide and not a radio link prediction. The selected aircraft's label and the panel also read **HOME**, the distance from its home over the ground, along the WGS84 geodesic. A point being placed in 3D, a waypoint being dragged and the **GO HERE** menu give the same for the point itself.
 
-![MAP: five vehicles on the map, the selected one with its heading line and the parameter fence ring](../../../../../screens/cap3.png)
+![MAP: a quadcopter holding at its GO HERE point, with its trail in red, the dotted LOS line to its home and its heading line](../../../../../screens/cap3.png)
 
 Behind each aircraft is its **trail**, recorded off the live stream rather than
 off what is on screen: an aircraft that flew while you were watching another one
 still has its track when you switch back. Points are thinned to one every 3 m,
 so a vehicle standing still does not smudge, and capped at 6000 — about 18 km of
-ground track. Each vehicle's **home**, from `HOME_POSITION`, is drawn as a
+ground track. The selected vehicle's **home**, from `HOME_POSITION`, is drawn as a
 helipad: an H inside its circle, in green so it reads as neither the aircraft
 nor an instruction to it.
 
@@ -89,6 +91,30 @@ If a source can't be used, the map's credit line says why, for example `Map unav
 refused the request (HTTP 403)`, and so does the settings panel. Keys are stored unencrypted in `settings.json`,
 so anyone who can read that file can use them, and they are never written to the log.
 
+## Offline maps
+
+**SETTINGS → OFFLINE MAPS** saves the map and the terrain around a point, so you can fly
+there without a link.
+
+1. Choose the [map source](#map-sources) first and press **APPLY**: an area is saved from the
+   source in use
+2. Give the area a **Name**, and type its **Centre** or press **USE MAP CENTRE**
+3. Set **RADIUS**, 1 to 20 km, and **MAX ZOOM**. Beside the zoom is the detail it gives, in
+   metres a pixel. Each step deeper is about four times the tiles
+4. Check the tile count and size shown, then press **DOWNLOAD**. **CANCEL** stops it and
+   deletes what it had saved
+
+There is nothing to switch on in the field: saved tiles are used before the cache and the
+network, in 2D and 3D. They are only used for the source they came from, so keep that one
+selected. An area with tiles missing is marked **INCOMPLETE** in the list.
+
+One area holds up to 150,000 tiles. A large download takes a while, and heavy use can get the
+app blocked by the map source. Areas can't be saved from **OpenStreetMap**, whose tile policy
+forbids it, or from **Google** with an API key, whose terms don't allow its tiles to be stored.
+
+Areas are kept in `offline_maps` in the [save folder](../../reference/configuration/), not in
+the cache, and stay until you press **DELETE**.
+
 ## 3D view
 
 **3D**, under **CENTER** in the map's top-left corner, stands the map on the
@@ -112,7 +138,7 @@ the button says so and stays off.
   in red and navigation lights red to port, green to starboard. Propellers and
   rotors turn while the vehicle is armed. Each carries its body axes (X forward
   in amber, Y right in green, Z down in blue), a pink line down to the ground
-  under it, and above it its name and height above the terrain. Any part of an
+  under it, and the same label as on the flat map. Any part of an
   aircraft inside the terrain shows through the ground as an amber cage, and its label says **BELOW TERRAIN**. Heights over the terrain read **ALT AGL TER ~**: the
   terrain data is coarse, so they are estimates and the warnings they drive are advice.
 - **The mission** is drawn as its path with a translucent blue band hanging
@@ -121,8 +147,8 @@ the button says so and stays off.
   terrain are marked as in the mission tab.
 - **The geofence** stands as walls: green for inclusion zones and the
   parameter cylinder, red for exclusion zones, up to `FENCE_ALT_MAX` above home
-  where a ceiling is set. A fence the vehicle reports off has no walls: its
-  outlines are traced dotted on the ground instead.
+  where a ceiling is set. A fence the vehicle reports off is not drawn, here or
+  on the flat map, except while you edit it.
 - **Placing a point** takes two clicks: the first on the ground fixes where,
   then the point rides its vertical line with the pointer and the second click
   sets its height, which can be below the terrain data: it warns in red and draws what is

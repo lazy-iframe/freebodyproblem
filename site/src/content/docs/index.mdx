@@ -46,7 +46,7 @@ import paramInfo from '../../../../screens/param_info.png';
   <Gallery
     min="22rem"
     items={[
-      { src: cap3, alt: 'MAP: the map alone in the centre view, both sidebars in place', caption: 'MAP — five vehicles, the parameter fence ring around home', href: 'guides/map/' },
+      { src: cap3, alt: 'MAP: the flat map alone in the centre view, both sidebars in place', caption: 'MAP — the aircraft at its GO HERE point, with a line of sight to home', href: 'guides/map/' },
       { src: cap4, alt: 'VIDEO: the video feed alone in the centre view', caption: 'VIDEO — the feed alone in the centre', href: 'guides/video/' },
       { src: cap2, alt: 'MAP FULL: the map takes the right sidebar, attitude and the event log in its corner', caption: 'MAP FULL — attitude and the log float in the corner', href: 'guides/map/' },
       { src: cap1, alt: 'VIDEO FULL: the feed takes the whole window below the topbar', caption: 'VIDEO FULL — everything below the topbar', href: 'guides/video/' },
@@ -88,7 +88,7 @@ import paramInfo from '../../../../screens/param_info.png';
       <b>MANUAL ENTRY</b> takes a raw number when you need one.
     </p>
   </Fragment>
-  <Image src={paramInfo} alt="A parameter's i popup: ARMING_MIS_ITEMS with its description, the Copter 4.7.1 reference, MANUAL ENTRY, type, group and the bits it takes" width={788} loading="lazy" class="framed" />
+  <Image src={paramInfo} alt="A parameter's i popup: ARMING_MIS_ITEMS with its description, the Copter 4.7.1 reference, MANUAL ENTRY, type, group and the bits it takes" width={787} loading="lazy" class="framed" />
 </Section>
 
 <Section title="Bring your own agent" href="guides/agents/" cta="Connect an agent">
@@ -113,11 +113,12 @@ import paramInfo from '../../../../screens/param_info.png';
   <FeatureGrid
     items={[
       { icon: 'mission', title: 'Missions and geofences', text: 'Point-and-click waypoints, drag to edit, and inclusion/exclusion fences drawn on the map.', href: 'guides/mission/' },
+      { icon: 'mission', title: 'Offline maps', text: 'Save the imagery and terrain around a point, up to 20 km out, and fly there without a link.', href: 'guides/map/#offline-maps' },
       { icon: 'radio', title: 'Radio', text: 'Live channel bars, three-step calibration, stick DETECT and the six mode-switch slots.', href: 'guides/radio/' },
       { icon: 'radio', title: 'Joystick', text: 'Fly from a USB stick over MAVLink: calibration, button and switch actions, multi-position switches and RC override.', href: 'guides/joystick/' },
       { icon: 'sensors', title: 'Sensor calibration', text: 'Accelerometer, gyro and compass on ArduPilot and PX4, with a coverage sphere for the ArduPilot compass dance.', href: 'guides/sensors/' },
-      { icon: 'inspector', title: 'MAVLink inspector', text: 'Every message on the link, decoded field by field, with its rate.', href: 'guides/mavlink/' },
-      { icon: 'video', title: 'Video', text: 'RTSP and UDP through GStreamer, beside the map or fullscreen.', href: 'guides/video/' },
+      { icon: 'inspector', title: 'MAVLink inspector', text: 'Every message received and sent, decoded field by field, with its rate.', href: 'guides/mavlink/' },
+      { icon: 'video', title: 'Video', text: 'H.264 and H.265 over RTSP or UDP, the UDP format found for you, beside the map or fullscreen.', href: 'guides/video/' },
       { icon: 'audio', title: 'Audio cues', text: 'Tones for ACKs, uploads and the link, and an armed heartbeat you can hear stop.', href: 'guides/audio/' },
       { icon: 'screens', title: 'Any screen', text: 'From a portrait 1080×1920 to a 32:9 ultrawide; the layout follows the space.', href: 'guides/screen-sizes/' },
       { icon: 'plugins', title: 'Plugins', text: 'Your own code on the rail, built on its own and loaded at startup, with the vehicle, any MAVLink message and the video feed to hand.', href: 'guides/plugins/' },

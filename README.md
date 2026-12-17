@@ -24,7 +24,7 @@ A modern, fast ground control station for ArduPilot and PX4 autopilots. Several 
 > **This GCS is still in early development.** Expect missing features, rough edges and changes between releases. Try it in SITL or on the bench before you trust it with an aircraft in flight.
 
 <p align="center">
-  <a href="screens/cap0.png"><img src="screens/cap0.png" alt="Free Body Problem in MAP + VIDEO: the video feed above the map, flight modes on the left, attitude, telemetry tiles and event log on the right" width="100%"></a>
+  <a href="screens/cap0.png"><img src="screens/cap0.png" alt="Free Body Problem in MAP + VIDEO: the video feed above the map in 3D, flight modes on the left, attitude, telemetry tiles and event log on the right" width="100%"></a>
 </p>
 
 <p align="center">
@@ -42,21 +42,23 @@ How to use each part of the app is covered in the **[documentation](https://lazy
 - **Parameters**: fetch, search, edit and write, with ArduPilot/PX4 documentation per parameter and editors for enums and bitmasks; load and save `.params` files
 - **Mission planning**: point-and-click waypoints, drag to edit, upload/download, in 2D or 3D
 - **Geofence**: the parameter fence drawn around home, plus polygon and circle inclusion/exclusion zones drawn on the map
-- **Map**: Esri, Google, Sentinel-2, NASA GIBS, OpenStreetMap or a custom tile source, offline tiles, trails, home pads and GO HERE guided targets
+- **Map**: Esri, Google, Sentinel-2, NASA GIBS, OpenStreetMap or a custom tile source, trails, home pads and GO HERE guided targets
+- **Offline maps**: save the imagery and terrain around a point, up to 20 km out, and fly there without a link
 - **3D view and terrain**: aircraft, mission and fence over real terrain, with every leg checked for ground clearance
 - **Multi-vehicle**: several links at once, several vehicles per link, a thread per vehicle and per-vehicle panel state
 - **Swarm view**: a card per vehicle, and mode, takeoff, arm and interlock commands sent to several at once
 - **Connections**: UDP, TCP and serial on Linux, Windows and macOS, MAVLink 2 signing and a configurable GCS system ID
 - **Radio calibration**: live channel monitor, three-step calibration, stick DETECT, flight-mode slots and aux function binding
 - **Joystick**: fly from a USB stick or transmitter, calibrated locally, with button actions, virtual channels and RC override
-- **Sensor calibration**: accelerometer, gyroscope and compass, with ArduPilot's coverage sphere
-- **Video**: GStreamer RTSP and UDP streams, with selectable decoders and a fullscreen feed
-- **MAVLink inspector**: every message stream, decoded field by field
+- **Sensor calibration**: accelerometer, gyroscope and compass on ArduPilot and PX4, with a coverage sphere for ArduPilot's compass
+- **Video**: H.264 and H.265 over RTSP or UDP, with the UDP format detected for you, CPU or GPU decoding, automatic reconnect and a fullscreen feed
+- **MAVLink inspector**: every message received and sent, decoded field by field
 - **Telemetry logs**: a `.tlog` per vehicle, readable by Mission Planner, MAVProxy, QGroundControl and pymavlink
 - **Plugins**: your own shared library on a button rail, with full vehicle access, camera control and clickable video
 - **AI agents (MCP)**: a built-in, token-protected MCP server for reading the fleet and, with your approval, commanding it
 - **Audio cues**: synthesised tones for ACKs, link changes, the armed heartbeat and progress
-- **Screen sizes and themes**: layouts from portrait to 32:9 and 4K, and Tactical, Retro Amber and Matrix themes
+- **Screen sizes**: layouts from portrait to 32:9 and 4K
+- **Themes**: Tactical, Retro Amber, Matrix or your own colours, with rounded or square panels and glass or solid dialogs
 
 ## Install
 

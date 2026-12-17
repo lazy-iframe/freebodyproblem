@@ -18,7 +18,8 @@ description: Accelerometer, gyro and compass calibration.
 6. **Magnetometer** — press **CALIBRATE MAGNETOMETER** and rotate the vehicle
    slowly through every orientation, keeping clear of metal, magnets and wiring.
    The sphere fills in as directions are covered: turn the airframe so the dim
-   patches come round. On ArduPilot the run ends with a per-compass verdict and
+   patches come round. Tick **Live attitude** to have the sphere, and the small
+   aircraft inside it, follow the vehicle's roll and pitch. On ArduPilot the run ends with a per-compass verdict and
    a worst-fit figure in milligauss; press **ACCEPT CALIBRATION** if the vehicle
    is holding the offsets rather than storing them. PX4 runs side by side
    instead: put the airframe on each side it asks for and rotate it there. It
