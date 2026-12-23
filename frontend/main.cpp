@@ -100,6 +100,7 @@
 #include "frontend/elements/topbar.hpp"
 #include "frontend/components/map/map_view_3d.hpp"
 #include "frontend/elements/sidebar_left.hpp"
+#include "frontend/elements/console.hpp"
 #include "frontend/elements/center_view.hpp"
 #include "frontend/elements/sidebar_right.hpp"
 #include "frontend/elements/swarm_view.hpp"
@@ -402,6 +403,9 @@ static void render_ui()
         }
     }
 
+    // First claim on Escape, ahead of the panels below that also act on it.
+    console_keys();
+
     // Fullscreen feed hides both sidebars; the topbar stays, so link state,
     // arming and the annunciators never go away. Read before the centre view
     // draws, so a toggle takes effect on the next frame — the video window is
@@ -433,6 +437,7 @@ static void render_ui()
             ui_bind_vehicle(v->id());
             rc_tab_pump(&vsnap.state);
             sensors_tab_pump(&vsnap.state, vsnap.status_texts, now_s);
+            console_pump(*v, vsnap.state);
             // Heard from means both: its link still up, and a heartbeat recent
             // enough. A link that errors out — the USB device vanishing under a
             // reboot — is known at once, long before the heartbeat goes stale.
@@ -562,6 +567,12 @@ static void render_ui()
     // After the centre view, which is what puts it over the map.
     if (map_full)
         draw_map_overlay(vs, g_settings.hud_tapes_main);
+
+    // Over all of the panels, in every layout.
+    char vehicle_label[48] = "";
+    if (veh) snprintf(vehicle_label, sizeof(vehicle_label), "(%u) SYS%u %s",
+                      (unsigned)veh->number(), (unsigned)veh->sysid(), veh->name().c_str());
+    draw_console(sender, vs, vehicle_label, g_settings);
 
     draw_joystick_live_banner();
 }

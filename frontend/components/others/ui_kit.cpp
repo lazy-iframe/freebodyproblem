@@ -59,6 +59,13 @@ const UiFontSet& ui_face_select(UiFace face)
     return f;
 }
 
+ImFont* ui_font_mono()
+{
+    ImFont* f = s_faces[(int)UiFace::GeistMono].ui;
+    if (!f) f = g_font_ui;
+    return f ? f : ImGui::GetFont();
+}
+
 // ── Tracked text ─────────────────────────────────────────────────────────────
 
 // Advance `p` past one UTF-8 code point; returns the byte length of that glyph.

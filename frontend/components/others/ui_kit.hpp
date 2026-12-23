@@ -51,6 +51,9 @@ void        ui_face_register(UiFace face, const UiFontSet& set);
 bool        ui_face_available(UiFace face);
 // Falls back to any face loaded when `face` is not. The set now in use.
 const UiFontSet& ui_face_select(UiFace face);
+// The fixed-width face at UI_SZ_BODY, whichever one the UI is set in; the UI's
+// own if it was not found.
+ImFont*          ui_font_mono();
 
 // Font sizes used across panels.
 constexpr float UI_SZ_MICRO = 13.0f;

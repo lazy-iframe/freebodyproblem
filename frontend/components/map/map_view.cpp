@@ -135,9 +135,8 @@ static bool draw_3d(MapFrame& f)
     draw_ac_block(dl, wp, f.has_pos, f.lat, f.lon, f.heading, f.has_hdg, f.alt_rel, f.gs,
                   active_terrain_agl(f.fleet),
                   f.has_pos ? map_home_distance(active_vehicle(f.fleet), f.lat, f.lon) : std::string());
-    draw_north_pointer(dl, wp, f.win_w, f.win_h, -map3d_yaw_deg(),
-                       ImGui::GetTextLineHeight() + 6.0f);
-    draw_attribution(dl, wp, f.win_w, f.win_h, terrain_attribution().c_str());
+    const float lift = draw_attribution(dl, wp, f.win_w, f.win_h, terrain_attribution().c_str());
+    draw_north_pointer(dl, wp, f.win_w, f.win_h, -map3d_yaw_deg(), lift);
 
     // GO HERE, picked in 3D place and height: the same menu as a 2D
     // click, at that point, its altitude filled in. A right-click
@@ -269,7 +268,8 @@ void draw_map_view(double lat, double lon, bool has_pos,
     draw_goto_marker(f);
     draw_hint_banner(f);
     draw_tactical_overlay(f);
-    draw_attribution(f.dl, f.wp, win_w, win_h, nullptr);
+    const float lift = draw_attribution(f.dl, f.wp, win_w, win_h, nullptr);
+    draw_north_pointer(f.dl, f.wp, win_w, win_h, 0.0f, lift);
 
     end_map_window();
 }

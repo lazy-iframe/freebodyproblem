@@ -21,6 +21,7 @@
 // control column, the A/C block, the north pointer and the attribution; and
 // on the flat map, the scale bar.
 
+#include "frontend/elements/console.hpp"   // its button shares the corner
 #include "frontend/components/map/map2d/map2d_internal.hpp"
 #include "frontend/source/coord_format.hpp"
 #include "frontend/components/map/map_view_3d.hpp"
@@ -180,6 +181,7 @@ void draw_north_pointer(ImDrawList* dl, ImVec2 wp, float win_w, float win_h,
                         float rot_deg, float lift)
 {
     ImFont*     fm  = g_font_micro ? g_font_micro : ImGui::GetFont();
+    win_w -= console_button_inset(wp.x + win_w, wp.y + win_h);
     const float nx  = wp.x + win_w - 22.0f;
     const float ny  = wp.y + win_h - 40.0f - lift;
     const float r   = rot_deg * (float)(M_PI / 180.0);
@@ -190,8 +192,10 @@ void draw_north_pointer(ImDrawList* dl, ImVec2 wp, float win_w, float win_h,
 }
 
 // The imagery's attribution, bottom-right, with `extra` on a line above it.
-void draw_attribution(ImDrawList* dl, ImVec2 wp, float win_w, float win_h, const char* extra)
+// Returns how far lines past the first reach up: the north pointer's lift.
+float draw_attribution(ImDrawList* dl, ImVec2 wp, float win_w, float win_h, const char* extra)
 {
+    win_w -= console_button_inset(wp.x + win_w, wp.y + win_h);
     float bottom = wp.y + win_h - 4.0f;
 
     // Wrapped to the window, never clipped: several providers require their credit
@@ -244,6 +248,8 @@ void draw_attribution(ImDrawList* dl, ImVec2 wp, float win_w, float win_h, const
         dl->AddText({ax, ay}, map_attr_text(), line);
         bottom = ay - 6.0f;
     }
+    return lines.empty() ? 0.0f
+                         : (float)(lines.size() - 1) * (ImGui::GetTextLineHeight() + 6.0f);
 }
 
 // ── Tactical overlay: A/C block, scale bar, north pointer ─────────────────────
@@ -278,8 +284,6 @@ void draw_tactical_overlay(const MapFrame& f)
         dl->AddLine({ sx + BAR_PX, sy - 4.0f }, { sx + BAR_PX, sy + 4.0f }, lbl, 1.5f);
         ui_tracked_text(dl, fm, UI_SZ_MICRO, { sx, sy - 17.0f }, lbl, scale_s);
     }
-
-    draw_north_pointer(dl, wp, f.win_w, win_h, 0.0f);
 }
 
 } // namespace map2d_detail

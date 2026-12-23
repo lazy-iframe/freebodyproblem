@@ -20,6 +20,7 @@
 #include "frontend/elements/sidebar_right.hpp"
 #include "frontend/components/sidebar_right/sidebar_internal.hpp"
 #include "frontend/elements/center_view.hpp"
+#include "frontend/elements/console.hpp"
 #include "frontend/source/layout.hpp"
 #include "frontend/source/theme.hpp"
 #include "frontend/components/others/ui_kit.hpp"
@@ -114,7 +115,8 @@ void draw_sidebar_right(const VehicleState& vs,
 
         // ── Event log ────────────────────────────────────────────────────
         ImGui::PushStyleColor(ImGuiCol_ChildBg, panel_bg());
-        if (ImGui::BeginChild("##sysmsg", { 0.0f, 0.0f },
+        // Short of the corner, where the console's button is.
+        if (ImGui::BeginChild("##sysmsg", { 0.0f, -(CONSOLE_BTN_H + 4.0f) },
                               false, ImGuiWindowFlags_NoScrollbar)) {
             char log_meta[24];
             snprintf(log_meta, sizeof(log_meta), "%d ENTRIES", (int)g_fleet_log.size());

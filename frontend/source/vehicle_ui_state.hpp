@@ -76,6 +76,9 @@ public:
     T& operator*()  { return map_[ui_bound_vehicle()]; }
     T* operator->() { return &map_[ui_bound_vehicle()]; }
 
+    // Whether the bound vehicle has any yet; the two above make it on first use.
+    bool exists() const { return map_.count(ui_bound_vehicle()) != 0; }
+
 private:
     std::unordered_map<VehicleId, T, VehicleIdHash> map_;
 };

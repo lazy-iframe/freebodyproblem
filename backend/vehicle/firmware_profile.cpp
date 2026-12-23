@@ -132,6 +132,11 @@ public:
 
     Capability aux_functions() const override { return { true, nullptr }; }
 
+    Capability system_shell() const override
+    {
+        return { false, "ArduPilot has no shell to connect to. The console works with PX4 only." };
+    }
+
     bool mission_home_at_seq0() const override { return true; }
 
 private:
@@ -235,6 +240,8 @@ public:
     {
         return { false, "AUX FUNCTIONS ARE ARDUPILOT-ONLY (MAV_CMD_DO_AUX_FUNCTION)" };
     }
+
+    Capability system_shell() const override { return { true, nullptr }; }
 
     bool mission_home_at_seq0() const override { return false; }
 };

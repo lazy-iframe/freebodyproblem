@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.13)
 # assets/Info.plist.in. Has to be set before project(); ignored elsewhere.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(freebodyproblem VERSION 0.9.5 LANGUAGES CXX)
+project(freebodyproblem VERSION 0.9.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -186,6 +186,34 @@ if(NOT miniaudio_POPULATED)
     FetchContent_Populate(miniaudio)
 endif()
 # miniaudio_SOURCE_DIR is now set; consumers add it to their include paths below.
+
+# ── Third-party: libvterm (terminal emulation for the console) ────────────
+#
+# Neovim's fork of Paul Evans's library: plain C99 with its generated tables
+# checked in, where the original needs Perl to make them. It has no CMakeLists
+# and no release tags to pin, hence the commit and the target made here.
+
+FetchContent_Declare(libvterm
+    GIT_REPOSITORY https://github.com/neovim/libvterm.git
+    GIT_TAG        934bc2fbf21800ac3458a499df8820ca5fb45fd3
+)
+FetchContent_GetProperties(libvterm)
+if(NOT libvterm_POPULATED)
+    FetchContent_Populate(libvterm)
+endif()
+add_library(vterm STATIC
+    ${libvterm_SOURCE_DIR}/src/encoding.c
+    ${libvterm_SOURCE_DIR}/src/keyboard.c
+    ${libvterm_SOURCE_DIR}/src/mouse.c
+    ${libvterm_SOURCE_DIR}/src/parser.c
+    ${libvterm_SOURCE_DIR}/src/pen.c
+    ${libvterm_SOURCE_DIR}/src/screen.c
+    ${libvterm_SOURCE_DIR}/src/state.c
+    ${libvterm_SOURCE_DIR}/src/unicode.c
+    ${libvterm_SOURCE_DIR}/src/vterm.c
+)
+target_include_directories(vterm PUBLIC ${libvterm_SOURCE_DIR}/include)
+set_target_properties(vterm PROPERTIES C_STANDARD 99)
 
 # ── Frontend (Dear ImGui + GLFW + OpenGL) ─────────────────────────────────────
 
@@ -423,6 +451,7 @@ add_executable(freebodyproblem MACOSX_BUNDLE
     backend/mavlink/sender/params.cpp
     backend/mavlink/sender/mission.cpp
     backend/vehicle/vehicle.cpp
+    backend/vehicle/shell_inbox.cpp
     backend/vehicle/param_fetch.cpp
     backend/vehicle/identity.cpp
     backend/vehicle/kind.cpp
@@ -459,11 +488,13 @@ add_executable(freebodyproblem MACOSX_BUNDLE
     frontend/source/terrain_clearance.cpp
     frontend/source/mission_cmds.cpp
     frontend/source/audio.cpp
+    frontend/source/terminal.cpp
     frontend/source/joystick.cpp
     frontend/source/tile_source.cpp
     frontend/elements/topbar.cpp
     frontend/elements/swarm_view.cpp
     frontend/elements/sidebar_left.cpp
+    frontend/elements/console.cpp
     frontend/components/sidebar_left/tab_connection.cpp
     frontend/components/sidebar_left/tab_flight.cpp
     frontend/components/sidebar_left/tab_params.cpp
@@ -560,6 +591,7 @@ target_link_libraries(freebodyproblem PRIVATE
     mavlink_headers
     imgui
     imguifiledialog
+    vterm
     httplib::httplib
     nlohmann_json::nlohmann_json
     OpenSSL::SSL

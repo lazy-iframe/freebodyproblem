@@ -65,6 +65,9 @@ struct GridCellPersist {
     std::string title;
 };
 
+// The console panel's height, as a share of the screen's.
+constexpr float CONSOLE_HEIGHT_DEFAULT = 0.25f, CONSOLE_HEIGHT_MIN = 0.12f, CONSOLE_HEIGHT_MAX = 0.80f;
+
 struct AppSettings {
     // ── Themes ────────────────────────────────────────────────────────────────
     std::string                    active_theme = THEME_BUILTIN_NAME;
@@ -78,6 +81,9 @@ struct AppSettings {
     float glass_blur         = UI_BLUR_DEFAULT;     // Glass: 0..1
     float glass_transparency = UI_CLEAR_DEFAULT;    // Glass: 0..UI_CLEAR_MAX
     float glass_refraction   = UI_EDGE_DEFAULT;     // Glass: 0..1, at the panes' edges
+
+    // ── Console ───────────────────────────────────────────────────────────────
+    float console_height = CONSOLE_HEIGHT_DEFAULT;  // of the screen's; set by dragging its top edge
 
     // ── Data grid ─────────────────────────────────────────────────────────────
     // Three across, filled row by row. A fresh install starts with the

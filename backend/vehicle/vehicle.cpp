@@ -317,7 +317,10 @@ void Vehicle::loop()
         for (const auto& msg : batch) {
             parser_.handle(msg);
             if (msg.msgid == MAVLINK_MSG_ID_ATTITUDE) attitude_in = true;
-            if (msg.compid == autopilot_compid_) rates.on_message(msg.msgid);
+            if (msg.compid == autopilot_compid_) {
+                rates.on_message(msg.msgid);
+                shell_.on_message(msg);
+            }
             if (msg.msgid == MAVLINK_MSG_ID_HEARTBEAT &&
                 msg.compid == autopilot_compid_)
                 last_heartbeat_ns_.store(now_ns(), std::memory_order_relaxed);

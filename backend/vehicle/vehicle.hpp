@@ -40,6 +40,7 @@
 #include "backend/mavlink/parser/parser.hpp"
 #include "backend/mavlink/sender/sender.hpp"
 #include "backend/mavlink/tlog.hpp"
+#include "backend/vehicle/shell_inbox.hpp"
 
 // Which vehicle, on which link.
 //
@@ -153,6 +154,9 @@ public:
     void        snapshot(VehicleSnapshot& out) const;
     VehicleChip chip() const;
 
+    // What the vehicle's shell has printed since the last call; see ShellInbox.
+    std::string take_shell_output() { return shell_.take(); }
+
     MavlinkSender& sender()        { return sender_; }
     VehicleId      id()      const { return id_; }
 
@@ -198,6 +202,7 @@ private:
 
     MavlinkParser parser_;
     MavlinkSender sender_;
+    ShellInbox    shell_;
 
     // Every frame from this vehicle's system and every frame sent to it; see
     // backend/mavlink/tlog.hpp.

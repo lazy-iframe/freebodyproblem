@@ -183,7 +183,7 @@ void draw_ac_block(ImDrawList* dl, ImVec2 wp, bool has_pos,
                    const std::string& home_dist);
 void draw_north_pointer(ImDrawList* dl, ImVec2 wp, float win_w, float win_h,
                         float rot_deg, float lift = 0.0f);
-void draw_attribution(ImDrawList* dl, ImVec2 wp, float win_w, float win_h, const char* extra);
+float draw_attribution(ImDrawList* dl, ImVec2 wp, float win_w, float win_h, const char* extra);
 void draw_tactical_overlay(const MapFrame& f);
 
 // ── fences.cpp ────────────────────────────────────────────────────────────────

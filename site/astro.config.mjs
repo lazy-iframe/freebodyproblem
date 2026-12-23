@@ -63,6 +63,7 @@ export default defineConfig({
 						'guides/video',
 						'guides/plugins',
 						'guides/mavlink',
+						'guides/console',
 						'guides/tlogs',
 						'guides/audio',
 						'guides/themes',

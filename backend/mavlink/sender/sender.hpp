@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <mutex>
 #include <queue>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -258,6 +259,16 @@ public:
     // the autopilot gets the autopilot's answer.
     void request_message(uint8_t target_sysid, uint8_t target_compid,
                          uint16_t message_id);
+
+    // ── System shell ─────────────────────────────────────────────────────────
+
+    // Type into the vehicle's shell, starting it if it is not running. Sent as
+    // SERIAL_CONTROL to SERIAL_CONTROL_DEV_SHELL, split over as many messages as
+    // the text needs. Nothing acknowledges these: a lost one is lost typing.
+    void shell_write(uint8_t target_sysid, uint8_t target_compid, std::string_view text);
+
+    // End the shell, giving the vehicle back the memory it runs in.
+    void shell_close(uint8_t target_sysid, uint8_t target_compid);
 
     // ── Sensor calibration ───────────────────────────────────────────────────
 
@@ -533,6 +544,9 @@ private:
     // The body of the three flush variants; `write` puts one frame on the wire
     // and returns what the transport returned.
     template <class Write> void drain(Write write);
+
+    // One SERIAL_CONTROL to the shell; `text` fits its data field.
+    void enqueue_shell(uint8_t tsys, uint8_t tcomp, uint8_t flags, std::string_view text);
 
     // Serialise a COMMAND_LONG and push onto the queue
     void enqueue_command_long(uint8_t tsys, uint8_t tcomp, uint16_t cmd,

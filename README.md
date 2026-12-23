@@ -53,6 +53,7 @@ How to use each part of the app is covered in the **[documentation](https://lazy
 - **Sensor calibration**: accelerometer, gyroscope and compass on ArduPilot and PX4, with a coverage sphere for ArduPilot's compass
 - **Video**: H.264 and H.265 over RTSP or UDP, with the UDP format detected for you, CPU or GPU decoding, automatic reconnect and a fullscreen feed
 - **MAVLink inspector**: every message received and sent, decoded field by field
+- **Console**: PX4's system shell over MAVLink, one key (`/`) away on any screen, with command history and live programs such as `top`
 - **Telemetry logs**: a `.tlog` per vehicle, readable by Mission Planner, MAVProxy, QGroundControl and pymavlink
 - **Plugins**: your own shared library on a button rail, with full vehicle access, camera control and clickable video
 - **AI agents (MCP)**: a built-in, token-protected MCP server for reading the fleet and, with your approval, commanding it

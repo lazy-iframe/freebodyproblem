@@ -397,3 +397,39 @@ std::unordered_map<uint32_t, int32_t> MavlinkSender::requested_intervals() const
     std::lock_guard<std::mutex> lk(mtx_);
     return intervals_;
 }
+
+void MavlinkSender::enqueue_shell(uint8_t tsys, uint8_t tcomp, uint8_t flags,
+                                  std::string_view text)
+{
+    uint8_t data[MAVLINK_MSG_SERIAL_CONTROL_FIELD_DATA_LEN] = {};
+    std::memcpy(data, text.data(), text.size());
+
+    // Queued under tx_mtx_ so that the pieces of a long line, and lines typed
+    // one after another, leave in the order they were numbered.
+    mavlink_message_t msg;
+    std::lock_guard<std::mutex> _tx(tx_mtx_);
+    mavlink_msg_serial_control_pack_status(gcs_sysid(), GCS_COMPID, &tx_status_, &msg,
+                                           SERIAL_CONTROL_DEV_SHELL, flags,
+                                           0 /* timeout */, 0 /* baudrate: unchanged */,
+                                           (uint8_t)text.size(), data, tsys, tcomp);
+    uint8_t buf[MAVLINK_MAX_PACKET_LEN];
+    const uint16_t len = mavlink_msg_to_send_buffer(buf, &msg);
+    std::lock_guard<std::mutex> lk(mtx_);
+    queue_.emplace(buf, buf + len);
+}
+
+void MavlinkSender::shell_write(uint8_t tsys, uint8_t tcomp, std::string_view text)
+{
+    while (!text.empty()) {
+        const std::string_view part = text.substr(0, MAVLINK_MSG_SERIAL_CONTROL_FIELD_DATA_LEN);
+        enqueue_shell(tsys, tcomp,
+                      SERIAL_CONTROL_FLAG_EXCLUSIVE | SERIAL_CONTROL_FLAG_RESPOND, part);
+        text.remove_prefix(part.size());
+    }
+}
+
+void MavlinkSender::shell_close(uint8_t tsys, uint8_t tcomp)
+{
+    // PX4 takes a message that wants no response as the end of the session.
+    enqueue_shell(tsys, tcomp, 0, {});
+}

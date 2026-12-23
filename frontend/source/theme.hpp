@@ -618,8 +618,8 @@ inline bool g_ui_glass_ok = false;   // this driver can draw glass: glass_init()
 
 // Set by the sliders under the switches. The defaults, and AppSettings' too.
 inline constexpr float UI_RADIUS_DEFAULT = 4.0f,  UI_RADIUS_MIN = 2.0f, UI_RADIUS_MAX = 12.0f;
-inline constexpr float UI_BLUR_DEFAULT   = 0.05f;                              // 0..1; 0 is clear
-inline constexpr float UI_CLEAR_DEFAULT  = 0.50f, UI_CLEAR_MAX = 0.90f;        // a dialog's
+inline constexpr float UI_BLUR_DEFAULT   = 0.20f;                              // 0..1; 0 is clear
+inline constexpr float UI_CLEAR_DEFAULT  = 0.40f, UI_CLEAR_MAX = 0.90f;        // a dialog's
 inline constexpr float UI_EDGE_DEFAULT   = 0.60f;                              // 0..1; 0 is flat
 inline float g_ui_radius = UI_RADIUS_DEFAULT;   // AppSettings::corner_radius, a button's in px
 inline float g_ui_blur   = UI_BLUR_DEFAULT;     // AppSettings::glass_blur

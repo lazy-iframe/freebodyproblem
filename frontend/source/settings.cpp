@@ -311,6 +311,9 @@ void settings_load(AppSettings& out)
         out.glass = root["glass"].get<bool>();
     if (root.contains("corner_radius") && root["corner_radius"].is_number())
         out.corner_radius = std::clamp(root["corner_radius"].get<float>(), UI_RADIUS_MIN, UI_RADIUS_MAX);
+    if (root.contains("console_height") && root["console_height"].is_number())
+        out.console_height = std::clamp(root["console_height"].get<float>(),
+                                        CONSOLE_HEIGHT_MIN, CONSOLE_HEIGHT_MAX);
     if (root.contains("glass_blur") && root["glass_blur"].is_number())
         out.glass_blur = std::clamp(root["glass_blur"].get<float>(), 0.0f, 1.0f);
     if (root.contains("glass_transparency") && root["glass_transparency"].is_number())
@@ -585,6 +588,7 @@ void settings_save(const AppSettings& s)
     root["glass"]                 = s.glass;
     root["corner_radius"]         = s.corner_radius;
     root["glass_blur"]            = s.glass_blur;
+    root["console_height"]        = s.console_height;
     root["glass_transparency"]    = s.glass_transparency;
     root["glass_refraction"]      = s.glass_refraction;
     root["crt_scanlines"]         = s.crt_scanlines;

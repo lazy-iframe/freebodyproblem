@@ -168,6 +168,10 @@ public:
     // it. An ArduPilot invention; PX4 implements neither.
     virtual Capability aux_functions() const = 0;
 
+    // A command shell on the vehicle, reached through SERIAL_CONTROL. PX4 runs
+    // one; ArduPilot has none to reach.
+    virtual Capability system_shell() const = 0;
+
     // ── Missions ─────────────────────────────────────────────────────────────
 
     // Does mission seq 0 belong to home rather than to the plan? ArduPilot
