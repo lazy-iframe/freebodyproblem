@@ -317,10 +317,7 @@ void Vehicle::loop()
         for (const auto& msg : batch) {
             parser_.handle(msg);
             if (msg.msgid == MAVLINK_MSG_ID_ATTITUDE) attitude_in = true;
-            if (msg.compid == autopilot_compid_) {
-                rates.on_message(msg.msgid);
-                shell_.on_message(msg);
-            }
+            if (msg.compid == autopilot_compid_) rates.on_message(msg.msgid);
             if (msg.msgid == MAVLINK_MSG_ID_HEARTBEAT &&
                 msg.compid == autopilot_compid_)
                 last_heartbeat_ns_.store(now_ns(), std::memory_order_relaxed);
@@ -460,6 +457,7 @@ void Vehicle::loop()
             p.received   = fence ? ps.fence_received      : ps.mission_received;
             p.count      = fence ? ps.fence_count         : ps.mission_count;
             p.upload     = fence ? ps.fence_upload_status : ps.upload_status;
+            p.upload_acks = fence ? ps.fence_upload_ack_count : ps.upload_ack_count;
             const MissionWatch::Actions a =
                 (fence ? fence_watch : plan_watch).tick(p, Clock::now());
 

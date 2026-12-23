@@ -439,10 +439,12 @@ struct VehicleState {
     enum class UploadStatus { Idle, InProgress, Accepted, Failed };
     UploadStatus upload_status     = UploadStatus::Idle;
     uint8_t      upload_ack_result = 255; // MAV_MISSION_RESULT
+    uint32_t     upload_ack_count  = 0;   // bumped per MISSION_ACK; two in a row can carry the same status
 
     // The same for a fence upload, which acknowledges on its own list.
     UploadStatus fence_upload_status     = UploadStatus::Idle;
     uint8_t      fence_upload_ack_result = 255;
+    uint32_t     fence_upload_ack_count  = 0;
 
     // AVAILABLE_MODES (#435) — populated after the link requests the mode list.
     // Sorted by the vehicle's mode_index. Empty when the flight stack does not
