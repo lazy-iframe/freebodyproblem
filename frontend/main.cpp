@@ -572,7 +572,7 @@ static void render_ui()
     char vehicle_label[48] = "";
     if (veh) snprintf(vehicle_label, sizeof(vehicle_label), "(%u) SYS%u %s",
                       (unsigned)veh->number(), (unsigned)veh->sysid(), veh->name().c_str());
-    draw_console(sender, vs, vehicle_label, g_settings);
+    draw_console(g_fleet, sender, vs, vehicle_label, g_settings);
 
     draw_joystick_live_banner();
 }

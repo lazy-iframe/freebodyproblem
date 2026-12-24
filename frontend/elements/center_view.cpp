@@ -96,6 +96,7 @@ static bool s_swarm_video = false;
 // The map's rectangle as it was last drawn. The overlay is submitted after the
 // centre view, by the render loop, and needs to know where the map ended up;
 // this is the one place that computes it.
+static float s_span_x = 0.0f, s_span_w = 0.0f;   // see center_view_span()
 static float s_map_x = 0.0f, s_map_y = 0.0f, s_map_w = 0.0f, s_map_h = 0.0f;
 
 
@@ -747,6 +748,14 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
     }
     const float vid_w = vid_r.w, vid_h = vid_r.h;
 
+    // From the edge of one to the far edge of the other, whichever are showing.
+    const bool shows_map = mode != CenterMode::VideoOnly || swarm;
+    const bool shows_vid = (mode != CenterMode::MapOnly && !swarm) || swarm_video;
+    const LayoutRect& a = shows_map ? map_r : vid_r;
+    const LayoutRect& b = shows_vid ? vid_r : map_r;
+    s_span_x = std::min(a.x, b.x);
+    s_span_w = std::max(a.x + a.w, b.x + b.w) - s_span_x;
+
     // ── Video window ──────────────────────────────────────────────────────────
     if ((mode != CenterMode::MapOnly && !swarm) || swarm_video) {
     ImGui::SetNextWindowPos ({ vid_r.x, vid_r.y }, ImGuiCond_Always);
@@ -1058,8 +1067,7 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
         if (s_goto.requested) {
             s_goto.requested = false;
             if (sender && s_goto.sendable) {
-                send_goto(*sender, vs.sysid, vs.compid, firmware_profile(vs),
-                          s_goto.req_lat, s_goto.req_lon, s_goto.req_alt_m);
+                send_goto(*sender, vs, s_goto.req_lat, s_goto.req_lon, s_goto.req_alt_m);
                 s_goto.has_target   = true;
                 s_goto.target_lat   = s_goto.req_lat;
                 s_goto.target_lon   = s_goto.req_lon;
@@ -1068,7 +1076,8 @@ void draw_center_view(const VehicleState& vs, MavlinkSender* sender,
                         s_goto.req_lat, s_goto.req_lon,
                         (double)s_goto.req_alt_m);
             } else {
-                gcs_log("go here ignored \xe2\x80\x94 vehicle not in GUIDED");
+                gcs_log("go here ignored \xe2\x80\x94 %s",
+                        s_goto.reason ? s_goto.reason : "no link");
             }
         }
     }
@@ -1133,6 +1142,8 @@ bool center_view_map_fullscreen()
     const GcsLayout l = GcsLayout::compute();
     return shown_mode(l) == CenterMode::MapOnly && (s_map_full || l.narrow);
 }
+
+void center_view_span(float& x, float& w) { x = s_span_x; w = s_span_w; }
 
 void center_view_map_rect(float& x, float& y, float& w, float& h)
 {

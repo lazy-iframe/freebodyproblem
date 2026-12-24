@@ -19,6 +19,7 @@
 #include "backend/vehicle/vehicle.hpp"
 #include "backend/mission/watch.hpp"
 #include "backend/vehicle/connect.hpp"
+#include "backend/vehicle/firmware_profile.hpp"
 #include "backend/vehicle/identity.hpp"
 #include "backend/vehicle/param_fetch.hpp"
 #include "backend/vehicle/reports.hpp"
@@ -242,6 +243,31 @@ void Vehicle::publish(bool param_fetch_active, bool republish_params)
     }
 }
 
+void Vehicle::watch_param(const std::string& name)
+{
+    std::lock_guard<std::mutex> lk(watch_mtx_);
+    watched_[name].reset();
+}
+
+std::optional<ParamEntry> Vehicle::heard_param(const std::string& name) const
+{
+    std::lock_guard<std::mutex> lk(watch_mtx_);
+    const auto it = watched_.find(name);
+    return it == watched_.end() ? std::nullopt : it->second;
+}
+
+void Vehicle::note_watched_params()
+{
+    const uint32_t now = parser_.state().params_generation;
+    if (now == params_noted_) return;
+    std::lock_guard<std::mutex> lk(watch_mtx_);
+    for (auto& [name, entry] : watched_) {
+        const auto it = parser_.params().find(name);
+        if (it != parser_.params().end() && it->second.heard > params_noted_) entry = it->second;
+    }
+    params_noted_ = now;
+}
+
 // Attitude alone, the moment it arrives, between the full publishes. The
 // horizon is the one thing on screen that moves with every sample, and on the
 // 50 ms cadence above a sample could wait almost a whole period, or be skipped
@@ -326,6 +352,8 @@ void Vehicle::loop()
                 last_heartbeat_ns_.store(now_ns(), std::memory_order_relaxed);
         }
         batch.clear();
+        sender_.set_params_as_bytes(firmware_profile(parser_.state()).params_as_bytes());
+        note_watched_params();
 
         // A rebooted autopilot has forgotten every message interval it was
         // asked for and goes back to its own defaults, so the connect burst is

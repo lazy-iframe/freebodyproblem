@@ -19,6 +19,7 @@
 // Every MAVLink message received is decoded by MavlinkParser; handle() in
 // parser.cpp dispatches here.
 
+#include "backend/mavlink/param_encoding.hpp"
 #include "backend/mavlink/parser/parser.hpp"
 #include "backend/mission/geofence.hpp"
 #include "backend/vehicle/firmware_profile.hpp"
@@ -56,9 +57,11 @@ void MavlinkParser::on_param_value(const mavlink_message_t& msg)
     // param_id is 16 chars, not necessarily null-terminated
     std::memcpy(entry.param_id, pv.param_id, 16);
     entry.param_id[16] = '\0';
-    entry.value = pv.param_value;
+    entry.value = firmware_profile(state_).params_as_bytes()
+                  ? param_from_bytes(pv.param_value, pv.param_type) : pv.param_value;
     entry.type  = pv.param_type;
     entry.index = pv.param_index;
+    entry.heard = state_.params_generation + 1;
     params_[entry.param_id]     = entry;
     apply_fence_param(state_.fence_params, entry.param_id, entry.value);
     state_.param_count          = pv.param_count;

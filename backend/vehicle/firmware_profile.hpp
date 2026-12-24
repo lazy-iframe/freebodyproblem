@@ -172,6 +172,11 @@ public:
     // one; ArduPilot has none to reach.
     virtual Capability system_shell() const = 0;
 
+    // ── Parameters ───────────────────────────────────────────────────────────
+
+    // Integers sent as their bytes; see backend/mavlink/param_encoding.hpp.
+    virtual bool params_as_bytes() const = 0;
+
     // ── Missions ─────────────────────────────────────────────────────────────
 
     // Does mission seq 0 belong to home rather than to the plan? ArduPilot
@@ -205,11 +210,15 @@ void send_set_mode(MavlinkSender& sender, uint8_t tsys, uint8_t tcomp,
                    const FirmwareProfile& profile, uint32_t custom_mode,
                    uint8_t standard_mode = 0);
 
-// Send this vehicle to a point, in whichever form its stack acts on.
-// `altitude_m` is metres above home either way.
-void send_goto(MavlinkSender& sender, uint8_t tsys, uint8_t tcomp,
-               const FirmwareProfile& profile,
-               double lat, double lon, float altitude_m);
+// Send this vehicle to a point, or straight up to a height, in whichever form its
+// stack acts on. `height_m` is metres above home either way. PX4 has to be told
+// metres above sea level, so without home's altitude nothing is sent and these are
+// false; position_target() and takeoff_capability() say so beforehand.
+bool send_goto(MavlinkSender& sender, const VehicleState& vs,
+               double lat, double lon, float height_m);
+bool send_takeoff(MavlinkSender& sender, const VehicleState& vs, float height_m);
+
+Capability takeoff_capability(const VehicleState& vs);
 
 // An operator's plan as it goes on the wire: renumbered from zero, the first
 // planned item marked current, and — on a stack that keeps home in seq 0 — a

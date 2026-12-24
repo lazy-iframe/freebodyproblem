@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -154,6 +155,12 @@ public:
     void        snapshot(VehicleSnapshot& out) const;
     VehicleChip chip() const;
 
+    // One parameter's next PARAM_VALUE, at once: the snapshot's table waits until
+    // all of it has been fetched. Watch, ask for or write the parameter, then look
+    // until it has been heard.
+    void                      watch_param(const std::string& name);
+    std::optional<ParamEntry> heard_param(const std::string& name) const;
+
     // What the vehicle's shell has printed since the last call; see ShellInbox.
     std::string take_shell_output() { return shell_.take(); }
 
@@ -226,6 +233,12 @@ private:
     // Published snapshot — protocol thread writes, UI thread reads.
     mutable std::mutex snap_mtx_;
     VehicleSnapshot    snap_;
+
+    void note_watched_params();
+
+    mutable std::mutex                                         watch_mtx_;
+    std::unordered_map<std::string, std::optional<ParamEntry>> watched_;
+    uint32_t params_noted_ = 0;   // protocol thread only: params_generation last looked at
 
     mutable std::mutex peer_mtx_;
     sockaddr_in        peer_{};

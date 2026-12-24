@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.16)
 
 # The oldest macOS the .app runs on, and the LSMinimumSystemVersion in
 # assets/Info.plist.in. Has to be set before project(); ignored elsewhere.
@@ -436,6 +436,12 @@ if(APPLE)
     set(GCS_MAC_RESOURCES "${GCS_ICNS}")
 endif()
 
+# Swain Shell, the console's command language: a submodule.
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/swash/CMakeLists.txt")
+    message(FATAL_ERROR "swash/ is empty. Run: git submodule update --init --recursive")
+endif()
+add_subdirectory(swash)
+
 add_executable(freebodyproblem MACOSX_BUNDLE
     ${GCS_WIN_RESOURCES}
     ${GCS_MAC_RESOURCES}
@@ -474,6 +480,8 @@ add_executable(freebodyproblem MACOSX_BUNDLE
     backend/mavlink/timesync.cpp
     backend/input/rc_binding.cpp
     backend/vehicle/firmware_profile.cpp
+    backend/vehicle/actions.cpp
+    backend/swash/gcs_shell.cpp
     backend/mission/geofence.cpp
     backend/mission/download.cpp
     backend/mission/watch.cpp
@@ -592,6 +600,7 @@ target_link_libraries(freebodyproblem PRIVATE
     imgui
     imguifiledialog
     vterm
+    swash
     httplib::httplib
     nlohmann_json::nlohmann_json
     OpenSSL::SSL
@@ -698,6 +707,23 @@ if(APPLE)
     set_target_properties(freebodyproblem-mcp PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/freebodyproblem.app/Contents/MacOS")
 endif()
+
+# ── Tests ─────────────────────────────────────────────────────────────────────
+#
+# Run with: ctest --test-dir build --output-on-failure
+
+enable_testing()
+
+# Each tests/<name>_test.cpp is a program and a test of its own. One that needs
+# more than headers adds it below with target_sources() or target_link_libraries().
+file(GLOB GCS_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*_test.cpp")
+foreach(_test_source ${GCS_TESTS})
+    get_filename_component(_test ${_test_source} NAME_WE)
+    add_executable(${_test} ${_test_source})
+    target_include_directories(${_test} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(${_test} PRIVATE mavlink_headers)
+    add_test(NAME ${_test} COMMAND ${_test})
+endforeach()
 
 # ── Install ───────────────────────────────────────────────────────────────────
 #

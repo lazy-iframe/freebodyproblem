@@ -28,6 +28,7 @@
 #include <cmath>
 #include <mutex>
 #include <mavlink/ardupilotmega/mavlink.h>
+#include "backend/mavlink/param_encoding.hpp"
 #include "frontend/source/app_log.hpp"   // gcs_log — thread-safe, see the header
 
 using Clock = std::chrono::steady_clock;
@@ -85,6 +86,8 @@ void MavlinkSender::set_param(uint8_t tsys, uint8_t tcomp,
                                const char* param_id, float value, uint8_t param_type)
 {
     // PARAM_SET (#23) — FC echoes the accepted value back as PARAM_VALUE
+    if (params_as_bytes_.load(std::memory_order_relaxed))
+        value = param_to_bytes(value, param_type);
     mavlink_message_t msg;
     std::lock_guard<std::mutex> _tx(tx_mtx_);
     mavlink_msg_param_set_pack_status(gcs_sysid(), GCS_COMPID, &tx_status_, &msg,

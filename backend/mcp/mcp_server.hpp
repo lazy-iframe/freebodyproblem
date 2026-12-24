@@ -191,18 +191,14 @@ private:
     std::atomic<bool>     running_{false};
 
     // Coordination between agents, keyed by vehicle (link id and sysid packed
-    // into one integer). A claim reserves a vehicle for whoever holds its
-    // token; a target is the last point an agent sent a vehicle to, kept so
-    // a second agent's path can be checked against where the first is going.
+    // into one integer). A claim reserves a vehicle for whoever holds its token.
     struct Claim {
         std::string token, label;
         uint32_t    number = 0;
         std::chrono::steady_clock::time_point used;
     };
-    struct Target { double lat, lon, amsl; };
     mutable std::mutex         coord_mtx_;
     std::map<uint64_t, Claim>  claims_;
-    std::map<uint64_t, Target> targets_;
 
     // Event-log lines waiting for the UI thread, and the read throttle's
     // counts: per tool and vehicle, how many since the last line, and when

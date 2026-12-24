@@ -90,8 +90,11 @@ public:
     void arm   (uint8_t target_sysid, uint8_t target_compid);
     void disarm(uint8_t target_sysid, uint8_t target_compid, bool force = false);
 
-    // Climb to altitude_m (metres, relative to home) after takeoff
+    // MAV_CMD_NAV_TAKEOFF. What altitude_m is measured from depends on the stack:
+    // home on ArduPilot, sea level on PX4. Use send_takeoff() (firmware_profile.hpp),
+    // which takes a height above home and sends whichever is right.
     void takeoff(uint8_t target_sysid, uint8_t target_compid, float altitude_m);
+    void takeoff_amsl(uint8_t target_sysid, uint8_t target_compid, float altitude_m);
 
     // ArduCopter/Plane custom_mode values (e.g. STABILIZE=0, ALT_HOLD=2, GUIDED=4)
     //
@@ -173,7 +176,9 @@ public:
     // int32 degE7 fields. Through COMMAND_LONG's floats, 1e-7 of a degree loses
     // roughly a metre.
     //
-    // altitude_m is metres above home, matching goto_position().
+    // altitude_m is metres above sea level, unlike goto_position()'s. PX4 does not
+    // look at the frame of this command: a height above home is flown to as if it
+    // were above sea level, which is into the ground wherever home is higher.
     void reposition(uint8_t target_sysid, uint8_t target_compid,
                     double lat_deg, double lon_deg, float altitude_m);
 
@@ -412,6 +417,10 @@ public:
     void request_param_read(uint8_t target_sysid, uint8_t target_compid,
                             const char* param_id);
 
+    // Whether this vehicle takes integer parameters as bytes; see
+    // backend/mavlink/param_encoding.hpp. Vehicle says so once it knows the stack.
+    void set_params_as_bytes(bool on) { params_as_bytes_.store(on, std::memory_order_relaxed); }
+
     // Write a single parameter (PARAM_SET #23).
     // FC echoes the accepted value back as a PARAM_VALUE message.
     void set_param(uint8_t target_sysid, uint8_t target_compid,
@@ -526,6 +535,12 @@ public:
     // Called from recv thread when COMMAND_ACK arrives
     void notify_ack(uint16_t command, uint8_t result);
 
+    // The last COMMAND_ACK for a command, and how many there have been. Note the
+    // count, send, and an answer has come once it is higher. Kept for good, where
+    // query_flash() is over in 600 ms.
+    struct Ack { uint32_t count = 0; uint8_t result = 0; };
+    Ack last_ack(uint16_t cmd) const;
+
     // Called from UI thread to colour a button; returns Normal when no entry
     // Flash duration: ~600 ms for Accepted/Rejected, then returns to Normal
     CmdFlashState query_flash(uint16_t cmd) const;
@@ -601,8 +616,10 @@ private:
     RcOverrideFrame                         rc_pending_;     // under mtx_; what rc_frame_ holds
     RcOverrideFrame                         rc_sent_;        // under mtx_
     std::atomic<uint32_t>                   param_list_seq_ { 0 };
+    std::atomic<bool>                       params_as_bytes_ { false };
     std::atomic<uint32_t>                   reboot_requests_ { 0 };
     mutable std::unordered_map<uint16_t, CmdState> cmd_states_;
+    std::unordered_map<uint16_t, Ack>       acks_;       // under mtx_
     std::vector<Retry>                      retries_;    // under mtx_
     std::unordered_map<uint32_t, int32_t>   intervals_;  // under mtx_; see requested_intervals()
 

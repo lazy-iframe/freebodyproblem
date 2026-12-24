@@ -80,6 +80,9 @@ jobs:
       - name: Build
         run: cmake --build build --parallel
 
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+
       - name: Package
         run: cpack -G DEB --config build/CPackConfig.cmake -B build/packages
 
@@ -222,6 +225,9 @@ jobs:
       - name: Build
         run: cmake --build build --parallel
 
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+
       # The runner image does not ship NSIS, so this install is the normal path
       # rather than a fallback.
       - name: Ensure NSIS
@@ -340,6 +346,9 @@ jobs:
 
       - name: Build
         run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
 
       - name: Package
         run: cpack -G DragNDrop --config build/CPackConfig.cmake -B build/packages

@@ -263,11 +263,21 @@ void MavlinkSender::notify_ack(uint16_t command, uint8_t result)
     retries_.erase(std::remove_if(retries_.begin(), retries_.end(),
                                   [command](const Retry& r) { return r.cmd == command; }),
                    retries_.end());
+    Ack& ack = acks_[command];
+    ++ack.count;
+    ack.result = result;
     auto& cs = cmd_states_[command];
     cs.state      = (result == MAV_RESULT_ACCEPTED)
                     ? CmdFlashState::Accepted
                     : CmdFlashState::Rejected;
     cs.changed_at = Clock::now();
+}
+
+MavlinkSender::Ack MavlinkSender::last_ack(uint16_t cmd) const
+{
+    std::lock_guard<std::mutex> lk(mtx_);
+    const auto it = acks_.find(cmd);
+    return it == acks_.end() ? Ack{} : it->second;
 }
 
 CmdFlashState MavlinkSender::query_flash(uint16_t cmd) const

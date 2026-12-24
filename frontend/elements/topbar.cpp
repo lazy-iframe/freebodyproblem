@@ -77,6 +77,14 @@ bool interlock_latched(VehicleId id)
     return on;
 }
 
+void interlock_latch(VehicleId id, bool high)
+{
+    const VehicleId prev = ui_bound_vehicle();
+    ui_bind_vehicle(id);
+    *s_interlock_state = high;
+    ui_bind_vehicle(prev);
+}
+
 // " #1 #3 #4", for batch-command confirmations and the log.
 static std::string target_list(const std::vector<const FlightTarget*>& ts)
 {

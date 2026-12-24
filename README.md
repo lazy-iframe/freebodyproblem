@@ -214,12 +214,16 @@ and the usual H.264, H.265 and MJPEG cameras over RTSP.
 
 ---
 
+## Contributing
+
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Building from Source
 
 Only needed for development, or to run on a platform without a prebuilt package.
 
 ### Dependencies
-- **CMake** ≥ 3.13
+- **CMake** ≥ 3.16
 - **C++17 compiler** (GCC, Clang, MSVC)
 - **OpenGL** 3.3+
 - **GLFW** 3.4 (auto-fetched if not system-installed)
@@ -283,6 +287,15 @@ at it: `FBP_PLUGIN_DIR=build/plugins ./build/freebodyproblem`. See
 ```bash
 cmake -B build -DMAVLINK_DIALECT=common -DMAVLINK_VERSION=2.0
 ```
+
+### Tests
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+CI runs them on all three platforms. `--test-dir` needs CMake 3.20; with an older one, run
+`ctest` inside `build/`.
 
 ### Building the Packages
 
