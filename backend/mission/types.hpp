@@ -21,7 +21,16 @@
 // The two things a mission-protocol list carries that the rest of the GCS needs
 // to name: one item of a plan or fence, and the parameter-set fence beside them.
 
+#include <cmath>
 #include <cstdint>
+
+// Degrees to the 1e7 fixed point of MISSION_ITEM_INT.x/y. Rounded, not truncated:
+// a coordinate downloaded as x / 1e7 can come back a hair under x, and a cast
+// would then upload x - 1.
+inline int32_t mission_degrees_to_e7(double degrees)
+{
+    return static_cast<int32_t>(std::lround(degrees * 1e7));
+}
 
 struct MissionItem {
     uint16_t seq;
