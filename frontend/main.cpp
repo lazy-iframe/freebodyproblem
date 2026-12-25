@@ -96,6 +96,7 @@
 #include "frontend/components/others/crt_overlay.hpp"
 #include "frontend/components/others/glass.hpp"
 #include "frontend/source/vehicle_ui_state.hpp"
+#include "frontend/components/others/text_render.hpp"
 #include "frontend/components/others/ui_kit.hpp"
 #include "frontend/elements/topbar.hpp"
 #include "frontend/components/map/map_view_3d.hpp"
@@ -718,6 +719,7 @@ int main()
         0,
     };
     ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+    text_render_init(atlas, g_settings.text_subpixel);
 
     // Every face found is loaded, so Settings can switch between them without
     // touching the atlas; glyphs are only rasterized as they are drawn.
@@ -733,12 +735,24 @@ int main()
     };
     load_face(UiFace::GeistMono, "fonts/GeistMono-Regular.ttf", GCS_FONT_PATH);
     load_face(UiFace::Roboto,    "fonts/Roboto-Medium.ttf",     GCS_FONT_FALLBACK_PATH);
+    load_face(UiFace::JetBrainsMono, "fonts/JetBrainsMono-Regular.ttf", GCS_FONT_CONSOLE_PATH);
     // The HUD's lettering. Fonts scale freely in this ImGui, so one size
     // serves every HUD size; without the file the HUD keeps the regular face.
     const std::string mono_bold = find_asset("fonts/GeistMono-Bold.ttf", GCS_FONT_BOLD_PATH);
     if (!mono_bold.empty())
         g_font_mono_bold = atlas->AddFontFromFileTTF(mono_bold.c_str(), UI_SZ_MICRO,
                                                      nullptr, kGlyphRanges);
+    // The console's. Advances are whole pixels: its cells are drawn one at a time,
+    // each on a whole pixel, and a fraction would space them unevenly.
+    const auto load_console = [&](const char* rel, const char* built) -> ImFont* {
+        const std::string path = find_asset(rel, built);
+        if (path.empty()) return nullptr;
+        ImFontConfig cfg;
+        cfg.PixelSnapH = true;
+        return atlas->AddFontFromFileTTF(path.c_str(), UI_SZ_CONSOLE, &cfg, kGlyphRanges);
+    };
+    g_font_console      = load_console("fonts/JetBrainsMono-Regular.ttf", GCS_FONT_CONSOLE_PATH);
+    g_font_console_bold = load_console("fonts/JetBrainsMono-Bold.ttf", GCS_FONT_CONSOLE_BOLD_PATH);
     // The chosen face, else whichever was found. None found: FontDefault stays
     // null, so ImGui uses its built-in font rather than rendering nothing.
     g_font_splash_title = ui_face_select((UiFace)g_settings.ui_font).title;
@@ -779,6 +793,7 @@ int main()
 
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
+        text_render_begin_frame();
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
@@ -909,6 +924,7 @@ int main()
     offline_maps_shutdown();
     map_view_shutdown();
     glass_shutdown();
+    text_render_shutdown();
     terrain_shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();

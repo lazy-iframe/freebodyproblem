@@ -60,7 +60,7 @@ constexpr int    PX4_COLS       = 80;
 constexpr int    SWASH_COLS     = 20;
 constexpr size_t HISTORY_MAX    = 100;
 constexpr double NO_ANSWER_S    = 3.0;
-constexpr float  TEXT_SZ        = UI_SZ_BODY;
+constexpr float  TEXT_SZ        = UI_SZ_CONSOLE;
 constexpr const char* INTERRUPT = "\x03";   // Ctrl-C
 
 // The prompt, and the field's border while it has the keyboard.
@@ -209,8 +209,9 @@ void draw_line(ImDrawList* dl, ImFont* font, ImVec2 pos, float cw, float lh,
 void draw_terminal(Screen& st, float height, int min_cols, bool cursor)
 {
     // Columns only line up in a fixed-width face, whichever one the UI is set in.
-    ImFont* font = ui_font_mono();
-    const float cw = font->CalcTextSizeA(TEXT_SZ, FLT_MAX, 0.0f, "0").x;
+    ImFont* font = ui_font_console();
+    // Whole pixels, for a fallback face too: see where main.cpp loads the console's.
+    const float cw = std::max(1.0f, std::round(font->CalcTextSizeA(TEXT_SZ, FLT_MAX, 0.0f, "0").x));
     const float lh = TEXT_SZ + 3.0f;
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ui_popup_bg(bg_param_list()));
@@ -372,7 +373,8 @@ GcsShell::Hooks Gcs::hooks()
 {
     GcsShell::Hooks h;
     h.print = [this](std::string_view text, swash::Tone tone, swash::Span strong) {
-        const std::string colour = tone == swash::Tone::Error ? "\x1b[31m" : "\x1b[0m";
+        const std::string colour = tone == swash::Tone::Error   ? "\x1b[31m"
+                                 : tone == swash::Tone::Warning ? "\x1b[33m" : "\x1b[0m";
         // Marked with characters plain() leaves none of, and coloured once the lines
         // have been broken, which counts what it is given.
         std::string line = plain(text.substr(0, strong.begin));
@@ -577,9 +579,9 @@ void draw_gcs_header(Gcs& g, const std::string& vehicle_label, ImVec2 row, float
 // regular is drawn twice, a hair apart.
 float draw_prompt(ImDrawList* dl, ImVec2 at, const char* text)
 {
-    ImFont* font = g_font_mono_bold ? g_font_mono_bold : ui_font_mono();
+    ImFont* font = g_font_console_bold ? g_font_console_bold : ui_font_console();
     dl->AddText(font, TEXT_SZ, at, prompt_col(), text);
-    if (!g_font_mono_bold) dl->AddText(font, TEXT_SZ, { at.x + 0.7f, at.y }, prompt_col(), text);
+    if (!g_font_console_bold) dl->AddText(font, TEXT_SZ, { at.x + 0.7f, at.y }, prompt_col(), text);
     return font->CalcTextSizeA(TEXT_SZ, FLT_MAX, 0.0f, text).x;
 }
 
@@ -587,6 +589,7 @@ float draw_prompt(ImDrawList* dl, ImVec2 at, const char* text)
 bool draw_input(Screen& st, const char* prompt, const char* hint, bool enabled)
 {
     ImGui::BeginDisabled(!enabled);
+    ImGui::PushFont(ui_font_console(), TEXT_SZ);
 
     // One box round both, so the field itself is drawn without one.
     const ImGuiStyle& style = ImGui::GetStyle();
@@ -615,6 +618,7 @@ bool draw_input(Screen& st, const char* prompt, const char* hint, bool enabled)
     const bool active = ImGui::IsItemActive();
     dl->AddRect(p0, p1, active ? prompt_col() : ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding,
                 0, active ? FRAME_BORDER_BOLD : FRAME_BORDER_NORMAL);
+    ImGui::PopFont();
     ImGui::EndDisabled();
     return entered;
 }
@@ -674,7 +678,7 @@ void draw_panel(MavlinkSender* sender, const VehicleState& vs,
 
         // Apart, or the field would carry its cursor and undo from one to the other.
         ImGui::PushID(px4 ? (int)vs.sysid : -1);
-        const float input_h = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y;
+        const float input_h = TEXT_SZ + ImGui::GetStyle().FramePadding.y * 2.0f + ImGui::GetStyle().ItemSpacing.y;
         const auto  term_h  = [&] { return std::max(40.0f, ImGui::GetContentRegionAvail().y - input_h); };
         if (px4) {
             ConsoleState& st   = *s_state;

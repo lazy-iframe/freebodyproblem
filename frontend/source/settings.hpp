@@ -126,7 +126,14 @@ struct AppSettings {
     bool hud_tapes_swarm = false;   // swarm cards
 
     // ── Font ──────────────────────────────────────────────────────────────────
-    int ui_font = 0;   // UiFace: 0 Geist Mono, 1 Roboto
+    int ui_font = 2;   // UiFace: 0 Geist Mono, 1 Roboto, 2 JetBrains Mono
+    // Smoothing by the red, green and blue stripes of each pixel, as ClearType does.
+    // Off on a Mac, whose displays are too fine to need it.
+#ifdef __APPLE__
+    bool text_subpixel = false;
+#else
+    bool text_subpixel = true;
+#endif
 
     // ── Map ───────────────────────────────────────────────────────────────────
     int map_icon_style = 1;   // MapIconStyle: 0 legacy arrow, 1 by vehicle type, 2-4 forced

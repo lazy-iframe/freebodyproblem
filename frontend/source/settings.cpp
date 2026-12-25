@@ -300,7 +300,9 @@ void settings_load(AppSettings& out)
         out.hud_tapes_swarm = root["hud_tapes_swarm"].get<bool>();
 
     if (root.contains("ui_font") && root["ui_font"].is_number_integer())
-        out.ui_font = std::clamp(root["ui_font"].get<int>(), 0, 1);
+        out.ui_font = std::clamp(root["ui_font"].get<int>(), 0, 2);
+    if (root.contains("text_subpixel") && root["text_subpixel"].is_boolean())
+        out.text_subpixel = root["text_subpixel"].get<bool>();
 
     if (root.contains("map_icon_style") && root["map_icon_style"].is_number_integer())
         out.map_icon_style = std::clamp(root["map_icon_style"].get<int>(), 0, 4);
@@ -583,6 +585,7 @@ void settings_save(const AppSettings& s)
     root["hud_tapes_main"]   = s.hud_tapes_main;
     root["hud_tapes_swarm"]  = s.hud_tapes_swarm;
     root["ui_font"]               = s.ui_font;
+    root["text_subpixel"]         = s.text_subpixel;
     root["map_icon_style"]        = s.map_icon_style;
     root["rounded"]               = s.rounded;
     root["glass"]                 = s.glass;

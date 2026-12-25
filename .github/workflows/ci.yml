@@ -374,6 +374,7 @@ jobs:
           for f in Contents/MacOS/freebodyproblem Contents/MacOS/freebodyproblem-mcp \
                    Contents/Resources/freebodyproblem.icns \
                    Contents/Resources/fonts/GeistMono-Regular.ttf \
+                   Contents/Resources/fonts/JetBrainsMono-Regular.ttf \
                    Contents/Resources/icons/freebodyproblem-512.png \
                    Contents/Frameworks/GStreamer.framework/Versions/1.0/lib/gstreamer-1.0; do
             test -e "$APP/$f" || { echo "::error::$f is missing from the bundle"; exit 1; }

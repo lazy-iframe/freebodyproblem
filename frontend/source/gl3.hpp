@@ -88,6 +88,9 @@ constexpr GLenum TEXTURE_2D_ARRAY     = 0x8C1A;
     X(void,   DeleteShader,            (GLuint))                                              \
     X(GLuint, CreateProgram,           ())                                                    \
     X(void,   AttachShader,            (GLuint, GLuint))                                      \
+    X(GLint,  GetAttribLocation,       (GLuint, const Char*))                                 \
+    X(void,   BindAttribLocation,      (GLuint, GLuint, const Char*))                         \
+    X(void,   BlendFuncSeparate,       (GLenum, GLenum, GLenum, GLenum))                      \
     X(void,   LinkProgram,             (GLuint))                                              \
     X(void,   GetProgramiv,            (GLuint, GLenum, GLint*))                              \
     X(void,   GetProgramInfoLog,       (GLuint, GLsizei, GLsizei*, Char*))                    \
