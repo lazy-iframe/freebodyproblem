@@ -17,7 +17,6 @@ description: What is not there yet, and what is coming.
 
 ## Future Plans
 
-- "Console" tab, for the MAVLink console
 - Telemetry replay: play back recorded `.tlog` files
 - Warning system
 - Detachable windows

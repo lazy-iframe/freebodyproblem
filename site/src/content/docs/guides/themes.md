@@ -8,6 +8,13 @@ description: Colour themes and how to make your own.
 3. Create custom themes by editing color values
 4. Themes persist across sessions via `settings.json`
 
+## Font
+
+**SETTINGS → FONT** sets the UI in **JetBrains Mono** (default), **Geist Mono** or **Roboto**. The console is always JetBrains Mono.
+
+- **SUBPIXEL**: sharper on most monitors
+- **GREYSCALE**: for screens where letters have coloured edges, as on an OLED or a rotated monitor
+
 ## Shape and glass
 
 Two switches under **SETTINGS → APPEARANCE** change the look without changing the colors. They are separate, and both work with any theme and with the CRT effects.
