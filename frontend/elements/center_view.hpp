@@ -60,6 +60,10 @@ bool center_view_swarm();
 // and so has to be told where the map ended up.
 void center_view_map_rect(float& x, float& y, float& w, float& h);
 
+// The left edge and width of the map and the feed together, or of the one that is
+// showing, as last drawn. For what lies over them, such as the console.
+void center_view_span(float& x, float& w);
+
 // The context handed to plugins — vehicle, link and live camera state. Built
 // here because this is where the camera state lives, and shared so the rail's
 // buttons and the feed's click handlers see exactly the same picture.

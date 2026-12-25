@@ -33,6 +33,8 @@
 #include <vector>
 
 #include "backend/link/fleet.hpp"
+#include "backend/mavlink/param_encoding.hpp"
+#include "backend/vehicle/actions.hpp"
 #include "backend/vehicle/firmware_profile.hpp"
 #include "frontend/source/app_log.hpp"
 #include "lib/geo.hpp"
@@ -166,18 +168,7 @@ const char* type_name(MAV_TYPE t)
 }
 
 // The modes an operator could pick, by name — what set_mode accepts.
-json selectable_modes(const VehicleState& vs)
-{
-    json out = json::array();
-    if (!vs.available_modes.empty()) {
-        for (const auto& m : vs.available_modes)
-            if (m.user_selectable()) out.push_back(m.name);
-    } else {
-        for (const auto& m : firmware_profile(vs).fallback_modes(vs.type))
-            out.push_back(m.label);
-    }
-    return out;
-}
+json selectable_modes(const VehicleState& vs) { return selectable_mode_names(vs); }
 
 json telemetry_json(const Vehicle& v, const VehicleSnapshot& s)
 {
@@ -221,11 +212,6 @@ json telemetry_json(const Vehicle& v, const VehicleSnapshot& s)
     return j;
 }
 
-bool param_is_integer(uint8_t type)
-{
-    return type != MAV_PARAM_TYPE_REAL32 && type != MAV_PARAM_TYPE_REAL64;
-}
-
 json param_value(const ParamEntry& p)
 {
     if (param_is_integer(p.type)) return (long long)std::llround(p.value);
@@ -237,34 +223,6 @@ json mission_item_json(const MissionItem& m)
     return { {"seq", m.seq}, {"command", m.command}, {"frame", m.frame},
              {"lat", m.lat}, {"lon", m.lon}, {"alt_m", m.alt},
              {"params", { m.param1, m.param2, m.param3, m.param4 }} };
-}
-
-// A mode the operator could pick, matched by `match` against its name and its
-// MAV_STANDARD_MODE (0 for the fallback tables, which carry none).
-struct ModeChoice {
-    uint32_t    custom   = 0;
-    uint8_t     standard = 0;
-    std::string name;
-};
-
-bool find_mode(const VehicleState& vs,
-               const std::function<bool(const std::string&, uint8_t)>& match,
-               ModeChoice& out)
-{
-    if (!vs.available_modes.empty()) {
-        for (const auto& m : vs.available_modes)
-            if (m.user_selectable() && match(m.name, m.standard_mode)) {
-                out = { m.custom_mode, m.standard_mode, m.name };
-                return true;
-            }
-        return false;
-    }
-    for (const auto& m : firmware_profile(vs).fallback_modes(vs.type))
-        if (match(m.label, 0)) {
-            out = { m.custom_mode, 0, m.label };
-            return true;
-        }
-    return false;
 }
 
 // Mission commands an assistant may name rather than number.
@@ -300,14 +258,6 @@ constexpr size_t               EVENTS_MAX = 1000;   // undrained; the UI takes t
 // was stopped cannot hold a vehicle forever. Using it — an action carrying
 // the token, or claiming again — starts the clock over.
 constexpr std::chrono::minutes CLAIM_IDLE{15};
-
-// What counts as too close, between a path an agent asks for and another
-// armed vehicle or the point one is heading to. Generous next to GPS error,
-// which on its own is a few metres each way.
-constexpr double SEPARATION_H_M  = 10.0;
-constexpr double SEPARATION_V_M  = 5.0;
-constexpr double PATH_SAMPLE_M   = 2.0;     // how finely a path is walked
-constexpr int    PATH_SAMPLES_MAX = 500;
 
 // ── Tool table ───────────────────────────────────────────────────────────────
 
@@ -941,64 +891,6 @@ struct McpTools {
         return it->second.label;
     }
 
-    // Would flying `self` straight from where it is to (lat, lon, amsl) bring
-    // it too close to another armed vehicle, or to the point another vehicle
-    // in Guided was last sent to? Returns the concerns, or "" for none.
-    //
-    // Walks the path in PATH_SAMPLE_M steps and compares each point with the
-    // others' positions — a straight line, which is what Guided flies, and
-    // the others as they are now, not where they will be.
-    std::string separation_check(const Vehicle& self, const VehicleState& vs,
-                                 double to_lat, double to_lon, double to_amsl) const
-    {
-        if (!vs.has_global_pos) return {};
-        const double from_lat = vs.lat, from_lon = vs.lon, from_amsl = vs.alt_asl;
-        const double h_len = geo_distance_m(from_lat, from_lon, to_lat, to_lon);
-        const double len   = std::sqrt(h_len * h_len + (to_amsl - from_amsl) * (to_amsl - from_amsl));
-        const int    n     = (std::max)(1, (std::min)(PATH_SAMPLES_MAX, (int)std::ceil(len / PATH_SAMPLE_M)));
-
-        struct Point { double lat, lon, amsl; std::string what; };
-        std::vector<Point> others;
-        std::map<uint64_t, McpServer::Target> targets;
-        {
-            std::lock_guard<std::mutex> lk(s.coord_mtx_);
-            targets = s.targets_;
-        }
-        for (const auto& o : s.fleet_.vehicles()) {
-            if (o->id() == self.id()) continue;
-            VehicleSnapshot snap;
-            o->snapshot(snap);
-            const VehicleState& os = snap.state;
-            if (!os.armed || !os.has_global_pos) continue;
-            const std::string name = "vehicle (" + std::to_string(o->number()) + ")";
-            others.push_back({ os.lat, os.lon, os.alt_asl, name });
-            auto t = targets.find(key(*o));
-            if (t != targets.end() && text_iequals(current_mode_name(os), "Guided"))
-                others.push_back({ t->second.lat, t->second.lon, t->second.amsl,
-                                   "the point " + name + " is heading to" });
-        }
-
-        std::string out;
-        for (const Point& p : others) {
-            double best_h = 1e9, best_v = 1e9;
-            for (int i = 0; i <= n; ++i) {
-                const double f = (double)i / n;
-                const double h = geo_distance_m(from_lat + f * (to_lat - from_lat),
-                                            from_lon + f * (to_lon - from_lon), p.lat, p.lon);
-                const double v = std::fabs(from_amsl + f * (to_amsl - from_amsl) - p.amsl);
-                if (h < SEPARATION_H_M && v < SEPARATION_V_M && h + v < best_h + best_v) {
-                    best_h = h; best_v = v;
-                }
-            }
-            if (best_h > 1e8) continue;
-            char line[192];
-            std::snprintf(line, sizeof line, "%sThis path passes %.0f m horizontally and %.0f m "
-                          "vertically from %s.", out.empty() ? "" : " ", best_h, best_v, p.what.c_str());
-            out += line;
-        }
-        return out;
-    }
-
     std::string describe(const Vehicle& v) const
     {
         for (const auto& c : s.fleet_.chips())
@@ -1308,7 +1200,7 @@ struct McpTools {
         VehicleSnapshot snap;
         v->snapshot(snap);
         ModeChoice m;
-        if (!find_mode(snap.state, [&](const std::string& n, uint8_t) { return text_iequals(n, want); }, m))
+        if (!find_mode(snap.state, want, m))
             return mode_not_found(snap.state, "Not a selectable mode for this vehicle: " + want + ".");
         return switch_mode("set_mode", v, snap.state, m, "SET MODE \xe2\x86\x92 " + m.name, args);
     }
@@ -1321,10 +1213,7 @@ struct McpTools {
         VehicleSnapshot snap;
         v->snapshot(snap);
         ModeChoice m;
-        if (!find_mode(snap.state, [](const std::string& n, uint8_t std_mode) {
-                return std_mode == MAV_STANDARD_MODE_MISSION ||
-                       text_iequals(n, "Auto") || text_iequals(n, "Mission");
-            }, m))
+        if (!find_mission_mode(snap.state, m))
             return mode_not_found(snap.state, "This vehicle lists no mission mode.");
         return switch_mode("start_mission", v, snap.state, m,
                            "START MISSION (mode " + m.name + ")", args);
@@ -1337,19 +1226,8 @@ struct McpTools {
         if (!v) return tool_text(err, true);
         VehicleSnapshot snap;
         v->snapshot(snap);
-        // A mode that holds position on its own, in order of preference. Not
-        // Loiter first: ArduCopter's Loiter takes its climb rate from the
-        // throttle stick, and with nobody on the sticks that stick is at the
-        // bottom — the copter descends and lands. Seen in SITL. Hold (PX4,
-        // Rover) and Guided (ArduCopter, ArduPlane) stay put without a pilot.
         ModeChoice m;
-        bool found = false;
-        for (const char* want : { "Hold", "Guided", "Loiter" }) {
-            if (find_mode(snap.state, [want](const std::string& n, uint8_t) {
-                    return text_iequals(n, want);
-                }, m)) { found = true; break; }
-        }
-        if (!found)
+        if (!find_pause_mode(snap.state, m))
             return mode_not_found(snap.state, "This vehicle lists no Hold, Guided or Loiter "
                                               "mode; use set_mode.");
         return switch_mode("pause_mission", v, snap.state, m,
@@ -1401,14 +1279,15 @@ struct McpTools {
         v->snapshot(snap);
         const VehicleState& vs = snap.state;
         // Straight up: from here to the same point, alt metres above home.
-        const std::string warning = separation_check(*v, vs, vs.lat, vs.lon,
+        const std::string warning = separation_warning(s.fleet_, *v, vs, vs.lat, vs.lon,
                                                      vs.alt_asl - vs.alt_rel + alt);
 
         char summary[64];
         std::snprintf(summary, sizeof summary, "TAKEOFF to %.1f m", alt);
-        const uint8_t sys = v->sysid(), comp = v->compid();
-        return act("takeoff", v, summary, args, [v, sys, comp, alt] {
-            v->sender().takeoff(sys, comp, (float)alt);
+        const Capability can = takeoff_capability(vs);
+        if (!can.supported) return tool_text(std::string("Cannot take off now: ") + can.reason, true);
+        return act("takeoff", v, summary, args, [v, vs, alt] {
+            send_takeoff(v->sender(), vs, (float)alt);
             return std::string("sent");
         }, MAV_CMD_NAV_TAKEOFF,
            "It must be armed, and ArduPilot takes off only in Guided.", warning);
@@ -1473,22 +1352,16 @@ struct McpTools {
 
         // alt_m is above this vehicle's home; the others are compared in AMSL.
         const double to_amsl = vs.alt_asl - vs.alt_rel + alt;
-        const std::string warning = separation_check(*v, vs, lat, lon, to_amsl);
+        const std::string warning = separation_warning(s.fleet_, *v, vs, lat, lon, to_amsl);
 
         const FirmwareProfile* prof = &firmware_profile(vs);
         const bool acks = prof->goto_method() == FirmwareProfile::GotoMethod::Reposition;
-        const uint8_t sys = v->sysid(), comp = v->compid();
-        McpServer* srv = &s;
-        const uint64_t k = key(*v);
-        return act("goto", v, summary, args, [v, sys, comp, prof, lat, lon, alt, srv, k, to_amsl] {
-            send_goto(v->sender(), sys, comp, *prof, lat, lon, (float)alt);
-            {
-                std::lock_guard<std::mutex> lk(srv->coord_mtx_);
-                srv->targets_[k] = { lat, lon, to_amsl };
-            }
+        return act("goto", v, summary, args, [v, vs, lat, lon, alt, to_amsl] {
+            send_goto(v->sender(), vs, lat, lon, (float)alt);
+            note_goto_target(v->id(), lat, lon, to_amsl);
             return std::string("Sent. Position targets are not acknowledged; watch "
                                "get_telemetry for the vehicle moving.");
-        }, acks ? MAV_CMD_DO_REPOSITION : 0, "Check its mode and get_messages.", warning);
+        }, acks ? MAV_CMD_DO_REPOSITION : 0, "PX4 takes this only in Hold. Check its mode and get_messages.", warning);
     }
 
     json upload_mission(const json& args)

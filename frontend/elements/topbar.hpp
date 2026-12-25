@@ -63,3 +63,6 @@ std::string mode_display_name(const VehicleState& vs);
 // last set it high. The vehicle never reports interlock, so this is what the
 // GCS sent, not what the vehicle did.
 bool interlock_latched(VehicleId id);
+
+// Keeps the latch true to an interlock command sent from somewhere else.
+void interlock_latch(VehicleId id, bool high);

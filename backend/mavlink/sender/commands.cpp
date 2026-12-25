@@ -107,6 +107,13 @@ void MavlinkSender::takeoff(uint8_t tsys, uint8_t tcomp, float altitude_m)
                          0.f, 0.f, 0.f, 0.f, 0.f, 0.f, altitude_m);
 }
 
+void MavlinkSender::takeoff_amsl(uint8_t tsys, uint8_t tcomp, float altitude_m)
+{
+    // Yaw, latitude and longitude NaN: keep the heading, go straight up. Zeros
+    // would be a point in the Gulf of Guinea.
+    enqueue_command_long(tsys, tcomp, 22, 0.f, 0.f, 0.f, NAN, NAN, NAN, altitude_m);
+}
+
 void MavlinkSender::set_mode(uint8_t tsys, uint8_t tcomp, uint32_t custom_mode)
 {
     // param1 = MAV_MODE_FLAG_CUSTOM_MODE_ENABLED (1)
@@ -136,7 +143,7 @@ void MavlinkSender::reposition(uint8_t tsys, uint8_t tcomp,
     mavlink_msg_command_int_pack_status(
         gcs_sysid(), GCS_COMPID, &tx_status_, &msg,
         tsys, tcomp,
-        MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
+        MAV_FRAME_GLOBAL_INT,
         MAV_CMD_DO_REPOSITION,
         0,          // current
         0,          // autocontinue

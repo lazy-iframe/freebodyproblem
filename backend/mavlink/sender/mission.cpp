@@ -109,8 +109,8 @@ void MavlinkSender::send_mission_item_at(uint8_t tsys, uint8_t tcomp, uint16_t s
         it.is_current ? 1 : 0,
         it.autocontinue ? 1 : 0,
         it.param1, it.param2, it.param3, it.param4,
-        (int32_t)(it.lat * 1e7),
-        (int32_t)(it.lon * 1e7),
+        mission_degrees_to_e7(it.lat),
+        mission_degrees_to_e7(it.lon),
         it.alt,
         type
     );

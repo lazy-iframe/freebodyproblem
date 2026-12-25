@@ -56,6 +56,7 @@ struct ParamEntry {
     float    value;
     uint8_t  type;          // MAV_PARAM_TYPE
     uint16_t index;
+    uint32_t heard;         // params_generation when it arrived
 };
 
 struct StatusText {

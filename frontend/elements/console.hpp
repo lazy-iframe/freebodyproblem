@@ -23,11 +23,13 @@
 #include "backend/vehicle/vehicle.hpp"
 
 struct AppSettings;
+class Fleet;
 
 // ── Console ───────────────────────────────────────────────────────────────────
 //
-// PX4's shell in a panel that slides up from the foot of the screen, over
-// whatever is there. A button in the bottom right corner opens it, and so does
+// Two shells in a panel that slides up from the foot of the screen, over whatever
+// is there: Swain Shell, whose commands this ground station carries out on any
+// vehicle, and the system shell of the PX4 vehicle on screen. A button in the bottom right corner opens it, and so does
 // "/" whenever no field is taking text.
 
 // Feed a vehicle's terminal what its shell has printed. Run for every vehicle in
@@ -41,8 +43,9 @@ void console_pump(Vehicle& vehicle, const VehicleState& vs);
 void console_keys();
 
 // The button and the panel, for the vehicle on screen. `vehicle_label` names it.
-// Call after everything the panel lies over.
-void draw_console(MavlinkSender* sender, const VehicleState& vs,
+// Call every frame, after everything the panel lies over: a Swain Shell line goes on
+// running while the panel is shut.
+void draw_console(Fleet& fleet, MavlinkSender* sender, const VehicleState& vs,
                   const std::string& vehicle_label, AppSettings& settings);
 
 // The button's height, for a panel that ends in that corner to stop above it.

@@ -21,9 +21,23 @@
 #include "lib/text.hpp"
 
 #include <cctype>
+#include <optional>
 #include <mavlink/ardupilotmega/mavlink.h>
 
 namespace {
+
+// What heights above home are measured from, in metres above sea level.
+//
+// HOME_POSITION only. The difference between GLOBAL_POSITION_INT's two altitudes
+// looks as good, but before PX4 has a home it reports the same number in both, and
+// that would make home sea level.
+std::optional<float> home_altitude(const VehicleState& vs)
+{
+    if (!vs.has_home) return std::nullopt;
+    return vs.home_alt_asl;
+}
+
+constexpr const char* NO_HOME_ALTITUDE = "THE VEHICLE HAS NOT REPORTED ITS HOME ALTITUDE";
 
 // ── ArduPilot ─────────────────────────────────────────────────────────────────
 
@@ -137,6 +151,8 @@ public:
         return { false, "ArduPilot has no shell to connect to. The console works with PX4 only." };
     }
 
+    bool params_as_bytes() const override { return false; }
+
     bool mission_home_at_seq0() const override { return true; }
 
 private:
@@ -222,15 +238,15 @@ public:
                  (float)px4_mode::sub_of(custom_mode) };
     }
 
-    Capability position_target(const VehicleState&) const override
+    Capability position_target(const VehicleState& vs) const override
     {
-        // Ungated, and it can afford to be. PX4 goes by way of
-        // MAV_CMD_DO_REPOSITION (see goto_method), which is a command: a mode
-        // that will not take it answers with a rejection the operator can see,
-        // so there is nothing for this table to second-guess. Contrast the
-        // setpoint message ArduPilot uses, which is silent either way and so
-        // has to be gated on the mode up front.
-        return { true, nullptr };
+        // The mode is not looked at. PX4 goes by way of MAV_CMD_DO_REPOSITION (see
+        // goto_method), which is a command: a mode that will not take it answers
+        // with a rejection the operator can see. Contrast the setpoint message
+        // ArduPilot uses, which is silent either way and so has to be gated on the
+        // mode up front.
+        return home_altitude(vs) ? Capability{ true, nullptr }
+                                 : Capability{ false, NO_HOME_ALTITUDE };
     }
 
     GotoMethod goto_method() const override
@@ -242,6 +258,8 @@ public:
     }
 
     Capability system_shell() const override { return { true, nullptr }; }
+
+    bool params_as_bytes() const override { return true; }
 
     bool mission_home_at_seq0() const override { return false; }
 };
@@ -262,19 +280,33 @@ const FirmwareProfile& firmware_profile(MAV_AUTOPILOT autopilot)
     return s_ardupilot;
 }
 
-void send_goto(MavlinkSender& sender, uint8_t tsys, uint8_t tcomp,
-               const FirmwareProfile& profile,
-               double lat, double lon, float altitude_m)
+bool send_goto(MavlinkSender& sender, const VehicleState& vs,
+               double lat, double lon, float height_m)
 {
-    switch (profile.goto_method()) {
-    case FirmwareProfile::GotoMethod::Reposition:
-        sender.reposition(tsys, tcomp, lat, lon, altitude_m);
-        break;
-    case FirmwareProfile::GotoMethod::PositionTarget:
-    default:
-        sender.goto_position(tsys, tcomp, lat, lon, altitude_m);
-        break;
+    if (firmware_profile(vs).goto_method() == FirmwareProfile::GotoMethod::PositionTarget) {
+        sender.goto_position(vs.sysid, vs.compid, lat, lon, height_m);
+        return true;
     }
+    const std::optional<float> home = home_altitude(vs);
+    if (!home) return false;
+    sender.reposition(vs.sysid, vs.compid, lat, lon, *home + height_m);
+    return true;
+}
+
+Capability takeoff_capability(const VehicleState& vs)
+{
+    if (vs.autopilot == MAV_AUTOPILOT_PX4 && !home_altitude(vs)) return { false, NO_HOME_ALTITUDE };
+    return { true, nullptr };
+}
+
+bool send_takeoff(MavlinkSender& sender, const VehicleState& vs, float height_m)
+{
+    if (!takeoff_capability(vs).supported) return false;
+    if (vs.autopilot == MAV_AUTOPILOT_PX4)
+        sender.takeoff_amsl(vs.sysid, vs.compid, *home_altitude(vs) + height_m);
+    else
+        sender.takeoff(vs.sysid, vs.compid, height_m);
+    return true;
 }
 
 std::string current_mode_name(const VehicleState& vs)

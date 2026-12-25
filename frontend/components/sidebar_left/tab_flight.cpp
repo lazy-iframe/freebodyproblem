@@ -364,11 +364,15 @@ void draw_flight_section(const std::vector<FlightTarget>& targets, bool name_tar
             std::vector<size_t> sent;
             for (size_t i = 0; i < targets.size(); ++i) {
                 if (!target_connected(targets[i])) continue;
-                targets[i].sender->takeoff(targets[i].vs->sysid,
-                                           targets[i].vs->compid, s_takeoff_alt_m);
-                sent.push_back(i);
+                if (send_takeoff(*targets[i].sender, *targets[i].vs, s_takeoff_alt_m))
+                    sent.push_back(i);
+                else
+                    gcs_log("takeoff not sent to #%u: %s", (unsigned)targets[i].number,
+                            takeoff_capability(*targets[i].vs).reason);
             }
-            if (name_targets)
+            if (sent.empty())
+                ;   // said above
+            else if (name_targets)
                 gcs_log("takeoff command sent (%.1f m) \xe2\x86\x92%s",
                         (double)s_takeoff_alt_m, target_numbers(targets, sent).c_str());
             else
