@@ -96,6 +96,7 @@ struct Screen {
     std::string              draft;              // that line, while history shows
     bool                     focus_input = false;
     bool                     to_bottom   = false;
+    int                      filled      = 0;    // rows of the screen written to: see blank_rows()
 
     // Keeps the line in the history and empties the field for the next.
     void entered()
@@ -206,6 +207,22 @@ void draw_line(ImDrawList* dl, ImFont* font, ImVec2 pos, float cw, float lh,
     }
 }
 
+// The rows at the foot of the screen that nothing has been written to yet. Output is drawn
+// that much lower, so that it fills from the bottom up. A row once written to counts for
+// good, or a program that redraws the screen, such as PX4's top, would make it jump.
+int blank_rows(Screen& st, bool cursor)
+{
+    const int before = st.term.line_count() - st.term.rows();   // in the scrollback
+    if (cursor) st.filled = std::max(st.filled, st.term.cursor_line() - before + 1);
+    std::vector<Terminal::Cell> cells;
+    for (int row = st.term.rows(); row > st.filled; --row) {
+        st.term.line(before + row - 1, cells);
+        if (std::any_of(cells.begin(), cells.end(), [](const Terminal::Cell& c) { return c.ch > ' '; }))
+            st.filled = row;
+    }
+    return st.term.rows() - st.filled;
+}
+
 void draw_terminal(Screen& st, float height, int min_cols, bool cursor)
 {
     // Columns only line up in a fixed-width face, whichever one the UI is set in.
@@ -226,17 +243,22 @@ void draw_terminal(Screen& st, float height, int min_cols, bool cursor)
         const int   fit     = (int)(inner_w / cw);
         const float bar_h   = fit < min_cols ? style.ScrollbarSize : 0.0f;
         const float inner_h = ImGui::GetWindowHeight() - pad_y - bar_h;
+        const int   rows = st.term.rows(), cols = st.term.cols();
         st.term.resize((int)(inner_h / lh), std::max(fit, min_cols));
+        if (st.term.rows() != rows || st.term.cols() != cols) st.filled = 0;   // lines have moved
 
         // Follows new output unless scrolled back to read.
         const bool at_bottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f;
 
         const int    count  = st.term.line_count();
-        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        const int    blank  = blank_rows(st, cursor);
+        const float  down   = (float)blank * lh;
+        const ImVec2 at     = ImGui::GetCursorScreenPos();
+        const ImVec2 origin{ at.x, at.y + down };
         ImDrawList*  dl     = ImGui::GetWindowDrawList();
-        const float  top    = ImGui::GetScrollY() - style.WindowPadding.y;
+        const float  top    = ImGui::GetScrollY() - style.WindowPadding.y - down;
         const int    first  = std::max(0, (int)(top / lh));
-        const int    last   = std::min(count, first + st.term.rows() + 3);
+        const int    last   = std::min(count - blank, first + st.term.rows() + 3);
 
         std::vector<Terminal::Cell> cells;
         for (int i = first; i < last; ++i) {
@@ -369,6 +391,27 @@ std::string wrapped(const std::string& text, size_t cols)
     return out;
 }
 
+// "[vehicle 1]" wherever it is in the text, between the marks below.
+std::string vehicles_marked(const std::string& text)
+{
+    constexpr std::string_view OPEN = "[vehicle ";
+    std::string out;
+    size_t from = 0;
+    while (true) {
+        const size_t at = text.find(OPEN, from);
+        if (at == std::string::npos) return out + text.substr(from);
+        const size_t end = text.find_first_not_of("0123456789", at + OPEN.size());
+        out += text.substr(from, at - from);
+        if (end != std::string::npos && end > at + OPEN.size() && text[end] == ']') {
+            out += '\x01' + text.substr(at, end + 1 - at) + '\x02';
+            from = end + 1;
+        } else {
+            out += OPEN;
+            from = at + OPEN.size();
+        }
+    }
+}
+
 GcsShell::Hooks Gcs::hooks()
 {
     GcsShell::Hooks h;
@@ -382,7 +425,7 @@ GcsShell::Hooks Gcs::hooks()
             line += '\x01' + plain(text.substr(strong.begin, strong.end - strong.begin)) + '\x02';
         line += plain(text.substr(strong.end));
         std::string out = colour;
-        for (const char c : wrapped(line, (size_t)term.cols())) {
+        for (const char c : wrapped(vehicles_marked(line), (size_t)term.cols())) {
             if (c == '\x01')      out += ACCENT_ESCAPE;
             else if (c == '\x02') out += colour;
             else                  out += c;
@@ -461,7 +504,7 @@ void draw_title(MavlinkSender* sender, const VehicleState& vs)
         s_px4_chosen = false;
         open_console(sender, vs);
     }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Swain Shell: commands to any vehicle");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("SWAin SHell: commands to any vehicle");
     ImGui::SameLine(0, HEAD_GAP);
     if (ui_tab_button("PX4##console_px4", { 52.0f, HEAD_H }, px4)) {
         s_px4_chosen = true;
@@ -509,7 +552,10 @@ void draw_header_end(Screen& st)
         ImGui::SetClipboardText(st.term.text().c_str());
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Copies everything in the console");
     ImGui::SameLine(0, HEAD_GAP);
-    if (ui_grid_button("CLEAR##console", { HEAD_W, HEAD_H })) st.term.clear();
+    if (ui_grid_button("CLEAR##console", { HEAD_W, HEAD_H })) {
+        st.term.clear();
+        st.filled = 0;
+    }
     ImGui::SameLine(0, HEAD_GAP);
     if (ui_grid_button("\xc3\x97##console_shut", { HEAD_W_X, HEAD_H })) s_open = false;
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Close  ( Esc )");
@@ -754,7 +800,7 @@ void draw_console(Fleet& fleet, MavlinkSender* sender, const VehicleState& vs,
 {
     if (!s_gcs) {
         s_gcs = std::make_unique<Gcs>(fleet);
-        s_gcs->term.write("Swain Shell. Type help for its commands.\n");
+        s_gcs->term.write("SWAin SHell. Type help for its commands.\n");
     }
     // A question nobody can see is not left open.
     if (s_gcs->question && (!s_open || px4_shown(vs))) s_gcs->answer(false);
