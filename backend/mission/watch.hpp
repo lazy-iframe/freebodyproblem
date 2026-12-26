@@ -50,6 +50,7 @@ public:
         uint16_t                   received   = 0;
         uint16_t                   count      = 0;
         VehicleState::UploadStatus upload     = VehicleState::UploadStatus::Idle;
+        uint32_t                   upload_acks = 0;  // bumped per MISSION_ACK
     };
 
     struct Actions {
@@ -75,5 +76,5 @@ private:
     uint32_t                   seen_generation_ = 0;
     int                        retries_         = 0;
     Clock::time_point          last_progress_;
-    VehicleState::UploadStatus last_upload_     = VehicleState::UploadStatus::Idle;
+    uint32_t                   seen_upload_acks_ = 0;
 };
