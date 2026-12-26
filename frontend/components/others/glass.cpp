@@ -16,10 +16,10 @@
  **************************************************************************/
 
 #include "frontend/components/others/glass.hpp"
+#include "frontend/components/others/text_render.hpp"
 #include "frontend/source/app_log.hpp"
 #include "frontend/source/gl3.hpp"
 #include "frontend/source/theme.hpp"
-#include "imgui_impl_opengl3.h"
 #include "imgui_internal.h"   // the windows, to tell whose draw list is whose
 #include <algorithm>
 #include <cmath>
@@ -474,7 +474,7 @@ void glass_mark_list(const ImDrawList* list, ImVec2 pos, ImVec2 size,
 void glass_render(ImDrawData* draw_data, int fb_w, int fb_h)
 {
     if (!ui_glass() || fb_w <= 0 || fb_h <= 0) {
-        ImGui_ImplOpenGL3_RenderDrawData(draw_data);
+        text_render_draw(draw_data);
         return;
     }
 
@@ -504,7 +504,7 @@ void glass_render(ImDrawData* draw_data, int fb_w, int fb_h)
                           { m.size.x * k.x, m.size.y * k.y },
                           m.round * k.x, k.x, tint_now(POPUP_TINT), m.dim, m.alpha });
     if (panes.empty()) {
-        ImGui_ImplOpenGL3_RenderDrawData(draw_data);
+        text_render_draw(draw_data);
         return;
     }
 
@@ -518,7 +518,7 @@ void glass_render(ImDrawData* draw_data, int fb_w, int fb_h)
         g_ui_glass_ok = false;
         s_state = -1;
         apply_global_theme(ImGui::GetStyle());
-        ImGui_ImplOpenGL3_RenderDrawData(draw_data);
+        text_render_draw(draw_data);
         return;
     }
 
@@ -529,7 +529,7 @@ void glass_render(ImDrawData* draw_data, int fb_w, int fb_h)
     const auto flush = [&] {
         if (part.CmdLists.empty()) return;
         part.CmdListsCount = part.CmdLists.Size;
-        ImGui_ImplOpenGL3_RenderDrawData(&part);
+        text_render_draw(&part);
         part.CmdLists.resize(0);
     };
     for (ImDrawList* list : draw_data->CmdLists) {

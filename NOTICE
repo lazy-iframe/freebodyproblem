@@ -56,9 +56,17 @@ OpenSSL
 Copyright (c) 1998-2024 The OpenSSL Project Authors
 Licensed under the Apache License, Version 2.0.
 
+FreeType
+Portions of this software are copyright (c) The FreeType Project (https://freetype.org).
+All rights reserved. Licensed under the FreeType License (FTL).
+
 Roboto-Medium font
 Copyright (c) 2011 Google Inc.
 Licensed under the Apache License, Version 2.0.
+
+JetBrains Mono font
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+Licensed under the SIL Open Font License, Version 1.1.
 
 Geist / GeistMono fonts
 Copyright (c) 2024 The Geist Project Authors (https://github.com/vercel/geist-font)

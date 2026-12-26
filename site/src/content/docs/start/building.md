@@ -38,7 +38,7 @@ machines with the same Homebrew libraries, so it is for development only.
 
 ## Build Steps
 ```bash
-# Clone with submodules (includes MAVLink definitions and Dear ImGui)
+# Clone with submodules (includes MAVLink definitions, Dear ImGui and Swash)
 git clone --recursive https://github.com/lazy-iframe/freebodyproblem.git
 cd freebodyproblem
 

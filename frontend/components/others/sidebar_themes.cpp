@@ -18,6 +18,7 @@
 
 #include "frontend/components/others/sidebar_themes.hpp"
 #include "frontend/source/theme.hpp"
+#include "frontend/components/others/text_render.hpp"
 #include "frontend/components/others/ui_kit.hpp"
 #include "frontend/source/settings.hpp"
 #include "frontend/source/terrain.hpp"
@@ -1538,7 +1539,28 @@ void draw_themes_panel(AppSettings& settings, const std::vector<VehicleChip>& ve
             ImGui::EndCombo();
         }
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("Geist Mono: fixed width. Roboto: proportional, fixed-width digits.");
+        ImGui::TextWrapped("Geist Mono, JetBrains Mono: fixed width. Roboto: proportional, "
+                           "fixed-width digits. The console is always JetBrains Mono.");
+        ImGui::PopStyleColor();
+
+        // ── Smoothing ─────────────────────────────────────────────────────────
+        const bool  can = text_render_subpixel_available();
+        const bool  sub = can && settings.text_subpixel;
+        const float gap = ImGui::GetStyle().ItemSpacing.x;
+        const float w   = (ImGui::GetContentRegionAvail().x - gap) * 0.5f;
+        const auto  set = [&](bool on) {
+            settings.text_subpixel = on;
+            text_render_set_subpixel(on);
+            settings_save(settings);
+        };
+        ImGui::BeginDisabled(!can);
+        if (ui_tab_button("SUBPIXEL##text", { w, 28.0f }, sub) && !sub) set(true);
+        ImGui::EndDisabled();
+        ImGui::SameLine(0, gap);
+        if (ui_tab_button("GREYSCALE##text", { w, 28.0f }, !sub) && sub) set(false);
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("Subpixel is sharper on most monitors. Use greyscale if letters have "
+                           "coloured edges, as on an OLED or a rotated screen.");
         ImGui::PopStyleColor();
     }
 

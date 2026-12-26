@@ -52,6 +52,7 @@ the serial handle, drains them.
 - **input/**: Operator input mapped to vehicle controls
   - **joystick_control.cpp**: joystick axes to `MANUAL_CONTROL` and `RC_CHANNELS_OVERRIDE` values, button triggers and virtual channels; holds no device and no link. `frontend/source/joystick.cpp` reads the device and runs the send loop
   - **rc_binding.cpp**: the stick/mode/aux parameter tables, per stack
+- **swash/**: `gcs_shell.cpp`, which carries out SWAin SHell's commands on the fleet: sends them, waits for the vehicle's acknowledgement or change of state, and answers what an expression asks. The language itself is the `swash/` submodule, which knows nothing of MAVLink
 - **mcp/**: The built-in MCP server
   - **mcp_server.cpp**: the built-in MCP server — Streamable HTTP on loopback, bearer token, the read and action tools, the approval queue the UI thread drains, vehicle claims between agents, and the separation check on takeoff and goto paths
 
@@ -60,6 +61,7 @@ the serial handle, drains them.
 - **source/**: Support code that draws nothing
   - **settings.cpp**: JSON-based persistent configuration (tile server, themes, window state)
   - **plugin_host.cpp**: The app's side of `plugins/fbp_plugin.h` — loads the shared libraries in the plugins folder, holds the buttons and video handlers they register, and implements the functions they call back through
+  - **terminal.cpp**: The console's screen and scrollback, over libvterm, so that programs that redraw in place, such as PX4's `top`, look as they should
   - **param_file.cpp**: `.params` reader/writer (Mission Planner / QGroundControl format)
   - **audio.cpp**: synthesised cue tones and accelerating progress ticks — lock-free voice pool mixed on the miniaudio callback
   - **layout_rules.hpp**: The screen layout as plain arithmetic, free of ImGui — sidebar widths in glyphs, the narrow cutoff, and the stacked or side-by-side split of MAP + VIDEO and of the SWARM map. **layout.hpp** feeds it the live window and the measured width of a glyph
@@ -86,6 +88,7 @@ the serial handle, drains them.
   - **others/**: Widgets that belong to no one screen area
     - **ui_kit.cpp**: The shared drawing kit — buttons, readout tiles, panel headers, tab headings, the popup frame and dialog style every panel draws with
     - **sidebar_themes.cpp**: The SETTINGS tab's panel — themes and colours, and the app's settings
+    - **text_render.cpp**: How text is drawn: glyphs from FreeType with light hinting, and the shader for subpixel smoothing
     - **plugin_rail.cpp**: Button column driving the loaded plugins
     - **mcp_approval.cpp**: The ASSISTANT REQUEST dialog an agent's action waits on
     - **file_dialog.cpp**: The app's file browser (over ImGuiFileDialog), for any panel that reads or writes a file
@@ -97,7 +100,7 @@ the serial handle, drains them.
     - **mission/**: the MISSION tab's parts — the waypoint list, an opened item's fields, the add grid, and the whole GEOFENCE view; `tab_mission.cpp` keeps the editor's sync with the vehicle, map-pick handling, EDIT, the terrain summary and upload
   - **sidebar_right/**: The right panel's sections — the HUD (`hud.cpp`, `hud_parts.cpp`), the classic attitude ball, the fleet event log (`event_log.cpp` takes lines in, `event_log_view.cpp` draws them) and the telemetry grid; the SWARM view and the fullscreen map's overlay draw them too. `elements/sidebar_right.cpp` lays them out
     - **mavlink_display_generated.cpp**: Auto-generated message field decoders (from MAVLink XML)
-- **elements/**: The major screen divisions — topbar, left sidebar, right sidebar, centre view, SWARM view
+- **elements/**: The major screen divisions — topbar, left sidebar, right sidebar, centre view, SWARM view, console
 
 ## Plugins (`plugins/`)
 - **fbp_plugin.h**: Everything a plugin is built against — a C interface (plain structs and the table of functions the app hands over) with the `GCS_PLUGIN` macros as C++ convenience on top. Nothing here is compiled into the app
@@ -116,7 +119,10 @@ Code that more than one part of the app needs and that belongs to none of them. 
 ## Libraries
 - **Dear ImGui** (third_party/imgui): Immediate-mode GUI
 - **ImGuiFileDialog** (third_party/ImGuiFileDialog): In-app file browser for the parameter-file path — renders through the same draw list as everything else, so it needs no native GTK/Win32 dialog and inherits the active theme
+- **Swash** (swash): SWAin SHell, the console's command language, [in a repository of its own](https://github.com/lazy-iframe/swash)
 - **MAVLink** (third_party/mavlink): Auto-generated C headers (ardupilotmega dialect)
+- **FreeType** (FetchContent): draws the glyphs of all text
+- **libvterm** (FetchContent): terminal emulation for the console
 - **stb_image / stb_image_write** (FetchContent): PNG/JPG decoding for map tiles, PNG encoding for video snapshots
 - **miniaudio** (FetchContent): header-only audio playback for the cue tones
 - **cpp-httplib** (FetchContent): HTTPS client for tile server requests, the MCP server, and the adapter's loopback client
@@ -134,6 +140,7 @@ freebodyproblem/
 │   ├── vehicle/          # Vehicle and its protocol loop's conversations; firmware profile, sensors
 │   ├── calibration/      # Accel, gyro, mag, RC calibration
 │   ├── input/            # Joystick and RC mapping
+│   ├── swash/            # SWAin SHell acting on the fleet
 │   └── mcp/              # Built-in MCP server
 ├── frontend/             # ImGui UI, rendering; main.cpp is the entry point
 │   ├── source/           # Non-drawing support: settings, terrain, tiles, theme, layout
@@ -142,11 +149,12 @@ freebodyproblem/
 │   │   ├── sidebar_left/ # Per-tab left sidebar modules
 │   │   ├── sidebar_right/ # HUD, event log, telemetry grid
 │   │   └── others/       # UI kit, theme editor, plugin rail, dialogs, splash
-│   └── elements/         # Major screen divisions: topbar, sidebars, centre view
+│   └── elements/         # Major screen divisions: topbar, sidebars, centre view, console
 ├── lib/                  # Shared code used across backend and frontend: geo, MAV_RESULT, text, tile fetching
 ├── plugins/              # The plugin header and the example plugin; plugins load at runtime
 ├── adapter/              # freebodyproblem-mcp: stdio bridge for MCP hosts
 ├── scripts/              # Python code generators
-├── third_party/          # Git submodules (imgui, mavlink)
+├── swash/                # Git submodule: the SWAin SHell language
+├── third_party/          # Git submodules (imgui, ImGuiFileDialog, mavlink) and fonts
 └── CMakeLists.txt        # Build configuration
 ```

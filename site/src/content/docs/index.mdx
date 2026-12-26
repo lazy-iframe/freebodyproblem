@@ -18,6 +18,7 @@ import cap1 from '../../../../screens/cap1.png';
 import cap2 from '../../../../screens/cap2.png';
 import cap3 from '../../../../screens/cap3.png';
 import cap4 from '../../../../screens/cap4.png';
+import consoleShot from '../../../../screens/console.png';
 import map3d from '../../../../screens/map_3d.png';
 import swarm from '../../../../screens/swarm.png';
 import paramInfo from '../../../../screens/param_info.png';
@@ -63,8 +64,8 @@ import paramInfo from '../../../../screens/param_info.png';
 
 <Section title="The whole fleet, in one view" href="guides/swarm/" cta="Read the swarm guide">
   <Fragment slot="lede">
-    SWARM gives every vehicle a card — attitude, mode, battery, GPS and EKF health — and is the
-    one place a command goes to several of them at once.
+    SWARM gives every vehicle a card — attitude, mode, battery, GPS and EKF health — and sends a
+    command to as many of them as you check.
   </Fragment>
   <Image src={swarm} alt="SWARM view: vehicle cards on the left, FLIGHT, telemetry and event log across the top, map and video below" width={1600} loading="lazy" class="framed" />
   <Points
@@ -72,6 +73,21 @@ import paramInfo from '../../../../screens/param_info.png';
       { title: 'Every link, every vehicle', text: 'Serial, TCP and UDP side by side, several aircraft on each. Every vehicle is parsed on its own thread and drawn on the map.' },
       { title: 'Commands to the checked set', text: 'Modes, takeoff, arming and the interlock go to every checked vehicle. One that does not answer gets up to three tries, then is named in the log.' },
       { title: 'No cap on fleet size', text: 'The limit is MAVLink\'s 254 system IDs per link, and your CPU. Fifty SITL copters on one link run without trouble.' },
+    ]}
+  />
+</Section>
+
+<Section title="Or type it" href="guides/console/" cta="Read the console guide">
+  <Fragment slot="lede">
+    Press <b>/</b> on any screen and type. SWAin SHell sends commands to one vehicle, a few or the
+    whole fleet, on ArduPilot and PX4 alike, and a line can wait and decide for itself.
+  </Fragment>
+  <Image src={consoleShot} alt="The console over the map: status reports from two vehicles, a comparison of their heights, an arm that was refused and a mode change that was accepted" width={1600} loading="lazy" class="framed" />
+  <Points
+    items={[
+      { title: 'Any set of vehicles', text: 'Start a line with @2, @[1-4] or @all. Each vehicle\'s answer is shown: WILCO if it will comply, UNABLE and why if it will not.' },
+      { title: 'Waits and conditions', text: 'Hold a line until alt > 9m, or send only the vehicles with battery < 30% home. Every vehicle is judged on its own readings.' },
+      { title: 'Checked before it is sent', text: 'A mistake anywhere on the line means none of it runs. Arming, disarming and the interlock ask first.' },
     ]}
   />
 </Section>

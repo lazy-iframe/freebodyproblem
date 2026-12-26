@@ -28,6 +28,8 @@ ImFont* g_font_ui    = nullptr;
 ImFont* g_font_micro = nullptr;
 ImFont* g_font_mono_bold = nullptr;
 ImFont* g_font_value = nullptr;
+ImFont* g_font_console      = nullptr;
+ImFont* g_font_console_bold = nullptr;
 
 static UiFontSet s_faces[(int)UiFace::Count];
 
@@ -36,6 +38,7 @@ const char* ui_face_name(UiFace face)
     switch (face) {
     case UiFace::GeistMono: return "Geist Mono";
     case UiFace::Roboto:    return "Roboto";
+    case UiFace::JetBrainsMono: return "JetBrains Mono";
     default:                return "?";
     }
 }
@@ -59,9 +62,10 @@ const UiFontSet& ui_face_select(UiFace face)
     return f;
 }
 
-ImFont* ui_font_mono()
+ImFont* ui_font_console()
 {
-    ImFont* f = s_faces[(int)UiFace::GeistMono].ui;
+    ImFont* f = g_font_console;
+    if (!f) f = s_faces[(int)UiFace::GeistMono].ui;
     if (!f) f = g_font_ui;
     return f ? f : ImGui::GetFont();
 }

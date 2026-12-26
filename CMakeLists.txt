@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 # assets/Info.plist.in. Has to be set before project(); ignored elsewhere.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(freebodyproblem VERSION 0.9.5 LANGUAGES C CXX)
+project(freebodyproblem VERSION 0.9.6 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -379,6 +379,26 @@ if(APPLE)
     target_compile_definitions(imgui PUBLIC GL_SILENCE_DEPRECATION)
 endif()
 
+# ── Third-party: FreeType (how text is drawn; see text_render.hpp) ────────────
+#
+# Built here and linked statically on every platform, so text looks the same on
+# all of them and no package gains a dependency. Only outline fonts are read, so
+# it needs none of the libraries it can use.
+foreach(_ft_dep ZLIB BZIP2 PNG HARFBUZZ BROTLI)
+    set(FT_DISABLE_${_ft_dep} ON CACHE BOOL "" FORCE)
+endforeach()
+set(SKIP_INSTALL_ALL ON)   # nothing of it is installed with the app
+FetchContent_Declare(freetype
+    GIT_REPOSITORY https://github.com/freetype/freetype.git
+    GIT_TAG        VER-2-14-3
+    GIT_SHALLOW    TRUE
+)
+set(_shared_was ${BUILD_SHARED_LIBS})
+set(BUILD_SHARED_LIBS OFF)
+FetchContent_MakeAvailable(freetype)
+set(BUILD_SHARED_LIBS ${_shared_was})
+unset(SKIP_INSTALL_ALL)
+
 # ── Third-party: ImGuiFileDialog (in-app file browser) ────────────────────────
 #
 # Renders through the same ImGui draw list as everything else in this app —
@@ -535,6 +555,7 @@ add_executable(freebodyproblem MACOSX_BUNDLE
     frontend/components/others/sidebar_themes.cpp
     frontend/components/others/crt_overlay.cpp
     frontend/components/others/glass.cpp
+    frontend/components/others/text_render.cpp
     frontend/elements/center_view.cpp
     frontend/components/others/splash_screen.cpp
     frontend/source/video_player.cpp
@@ -598,6 +619,7 @@ find_package(Threads REQUIRED)
 target_link_libraries(freebodyproblem PRIVATE
     mavlink_headers
     imgui
+    freetype
     imguifiledialog
     vterm
     swash
@@ -616,6 +638,8 @@ target_compile_definitions(freebodyproblem PRIVATE
     GCS_VERSION="${PROJECT_VERSION}"
     GCS_FONT_PATH="${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/GeistMono-Regular.ttf"
     GCS_FONT_BOLD_PATH="${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/GeistMono-Bold.ttf"
+    GCS_FONT_CONSOLE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/JetBrainsMono-Regular.ttf"
+    GCS_FONT_CONSOLE_BOLD_PATH="${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/JetBrainsMono-Bold.ttf"
     GCS_FONT_FALLBACK_PATH="${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui/misc/fonts/Roboto-Medium.ttf"
     GCS_ICON_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/icons"
 )
@@ -756,6 +780,9 @@ install(FILES ${GCS_PLUGIN_KIT} DESTINATION ${GCS_DATA_DIR}/plugins)
 install(FILES
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/GeistMono-Regular.ttf"
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/GeistMono-Bold.ttf"
+            "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/JetBrainsMono-Regular.ttf"
+            "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/JetBrainsMono-Bold.ttf"
+            "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/JetBrainsMono-OFL.txt"
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui/misc/fonts/Roboto-Medium.ttf"
         DESTINATION ${GCS_DATA_DIR}/fonts)
 

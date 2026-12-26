@@ -60,7 +60,7 @@ constexpr int    PX4_COLS       = 80;
 constexpr int    SWASH_COLS     = 20;
 constexpr size_t HISTORY_MAX    = 100;
 constexpr double NO_ANSWER_S    = 3.0;
-constexpr float  TEXT_SZ        = UI_SZ_BODY;
+constexpr float  TEXT_SZ        = UI_SZ_CONSOLE;
 constexpr const char* INTERRUPT = "\x03";   // Ctrl-C
 
 // The prompt, and the field's border while it has the keyboard.
@@ -96,6 +96,7 @@ struct Screen {
     std::string              draft;              // that line, while history shows
     bool                     focus_input = false;
     bool                     to_bottom   = false;
+    int                      filled      = 0;    // rows of the screen written to: see blank_rows()
 
     // Keeps the line in the history and empties the field for the next.
     void entered()
@@ -206,11 +207,28 @@ void draw_line(ImDrawList* dl, ImFont* font, ImVec2 pos, float cw, float lh,
     }
 }
 
+// The rows at the foot of the screen that nothing has been written to yet. Output is drawn
+// that much lower, so that it fills from the bottom up. A row once written to counts for
+// good, or a program that redraws the screen, such as PX4's top, would make it jump.
+int blank_rows(Screen& st, bool cursor)
+{
+    const int before = st.term.line_count() - st.term.rows();   // in the scrollback
+    if (cursor) st.filled = std::max(st.filled, st.term.cursor_line() - before + 1);
+    std::vector<Terminal::Cell> cells;
+    for (int row = st.term.rows(); row > st.filled; --row) {
+        st.term.line(before + row - 1, cells);
+        if (std::any_of(cells.begin(), cells.end(), [](const Terminal::Cell& c) { return c.ch > ' '; }))
+            st.filled = row;
+    }
+    return st.term.rows() - st.filled;
+}
+
 void draw_terminal(Screen& st, float height, int min_cols, bool cursor)
 {
     // Columns only line up in a fixed-width face, whichever one the UI is set in.
-    ImFont* font = ui_font_mono();
-    const float cw = font->CalcTextSizeA(TEXT_SZ, FLT_MAX, 0.0f, "0").x;
+    ImFont* font = ui_font_console();
+    // Whole pixels, for a fallback face too: see where main.cpp loads the console's.
+    const float cw = std::max(1.0f, std::round(font->CalcTextSizeA(TEXT_SZ, FLT_MAX, 0.0f, "0").x));
     const float lh = TEXT_SZ + 3.0f;
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ui_popup_bg(bg_param_list()));
@@ -225,17 +243,22 @@ void draw_terminal(Screen& st, float height, int min_cols, bool cursor)
         const int   fit     = (int)(inner_w / cw);
         const float bar_h   = fit < min_cols ? style.ScrollbarSize : 0.0f;
         const float inner_h = ImGui::GetWindowHeight() - pad_y - bar_h;
+        const int   rows = st.term.rows(), cols = st.term.cols();
         st.term.resize((int)(inner_h / lh), std::max(fit, min_cols));
+        if (st.term.rows() != rows || st.term.cols() != cols) st.filled = 0;   // lines have moved
 
         // Follows new output unless scrolled back to read.
         const bool at_bottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f;
 
         const int    count  = st.term.line_count();
-        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        const int    blank  = blank_rows(st, cursor);
+        const float  down   = (float)blank * lh;
+        const ImVec2 at     = ImGui::GetCursorScreenPos();
+        const ImVec2 origin{ at.x, at.y + down };
         ImDrawList*  dl     = ImGui::GetWindowDrawList();
-        const float  top    = ImGui::GetScrollY() - style.WindowPadding.y;
+        const float  top    = ImGui::GetScrollY() - style.WindowPadding.y - down;
         const int    first  = std::max(0, (int)(top / lh));
-        const int    last   = std::min(count, first + st.term.rows() + 3);
+        const int    last   = std::min(count - blank, first + st.term.rows() + 3);
 
         std::vector<Terminal::Cell> cells;
         for (int i = first; i < last; ++i) {
@@ -368,11 +391,33 @@ std::string wrapped(const std::string& text, size_t cols)
     return out;
 }
 
+// "[vehicle 1]" wherever it is in the text, between the marks below.
+std::string vehicles_marked(const std::string& text)
+{
+    constexpr std::string_view OPEN = "[vehicle ";
+    std::string out;
+    size_t from = 0;
+    while (true) {
+        const size_t at = text.find(OPEN, from);
+        if (at == std::string::npos) return out + text.substr(from);
+        const size_t end = text.find_first_not_of("0123456789", at + OPEN.size());
+        out += text.substr(from, at - from);
+        if (end != std::string::npos && end > at + OPEN.size() && text[end] == ']') {
+            out += '\x01' + text.substr(at, end + 1 - at) + '\x02';
+            from = end + 1;
+        } else {
+            out += OPEN;
+            from = at + OPEN.size();
+        }
+    }
+}
+
 GcsShell::Hooks Gcs::hooks()
 {
     GcsShell::Hooks h;
     h.print = [this](std::string_view text, swash::Tone tone, swash::Span strong) {
-        const std::string colour = tone == swash::Tone::Error ? "\x1b[31m" : "\x1b[0m";
+        const std::string colour = tone == swash::Tone::Error   ? "\x1b[31m"
+                                 : tone == swash::Tone::Warning ? "\x1b[33m" : "\x1b[0m";
         // Marked with characters plain() leaves none of, and coloured once the lines
         // have been broken, which counts what it is given.
         std::string line = plain(text.substr(0, strong.begin));
@@ -380,7 +425,7 @@ GcsShell::Hooks Gcs::hooks()
             line += '\x01' + plain(text.substr(strong.begin, strong.end - strong.begin)) + '\x02';
         line += plain(text.substr(strong.end));
         std::string out = colour;
-        for (const char c : wrapped(line, (size_t)term.cols())) {
+        for (const char c : wrapped(vehicles_marked(line), (size_t)term.cols())) {
             if (c == '\x01')      out += ACCENT_ESCAPE;
             else if (c == '\x02') out += colour;
             else                  out += c;
@@ -459,7 +504,7 @@ void draw_title(MavlinkSender* sender, const VehicleState& vs)
         s_px4_chosen = false;
         open_console(sender, vs);
     }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Swain Shell: commands to any vehicle");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("SWAin SHell: commands to any vehicle");
     ImGui::SameLine(0, HEAD_GAP);
     if (ui_tab_button("PX4##console_px4", { 52.0f, HEAD_H }, px4)) {
         s_px4_chosen = true;
@@ -507,7 +552,10 @@ void draw_header_end(Screen& st)
         ImGui::SetClipboardText(st.term.text().c_str());
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Copies everything in the console");
     ImGui::SameLine(0, HEAD_GAP);
-    if (ui_grid_button("CLEAR##console", { HEAD_W, HEAD_H })) st.term.clear();
+    if (ui_grid_button("CLEAR##console", { HEAD_W, HEAD_H })) {
+        st.term.clear();
+        st.filled = 0;
+    }
     ImGui::SameLine(0, HEAD_GAP);
     if (ui_grid_button("\xc3\x97##console_shut", { HEAD_W_X, HEAD_H })) s_open = false;
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Close  ( Esc )");
@@ -577,9 +625,9 @@ void draw_gcs_header(Gcs& g, const std::string& vehicle_label, ImVec2 row, float
 // regular is drawn twice, a hair apart.
 float draw_prompt(ImDrawList* dl, ImVec2 at, const char* text)
 {
-    ImFont* font = g_font_mono_bold ? g_font_mono_bold : ui_font_mono();
+    ImFont* font = g_font_console_bold ? g_font_console_bold : ui_font_console();
     dl->AddText(font, TEXT_SZ, at, prompt_col(), text);
-    if (!g_font_mono_bold) dl->AddText(font, TEXT_SZ, { at.x + 0.7f, at.y }, prompt_col(), text);
+    if (!g_font_console_bold) dl->AddText(font, TEXT_SZ, { at.x + 0.7f, at.y }, prompt_col(), text);
     return font->CalcTextSizeA(TEXT_SZ, FLT_MAX, 0.0f, text).x;
 }
 
@@ -587,6 +635,7 @@ float draw_prompt(ImDrawList* dl, ImVec2 at, const char* text)
 bool draw_input(Screen& st, const char* prompt, const char* hint, bool enabled)
 {
     ImGui::BeginDisabled(!enabled);
+    ImGui::PushFont(ui_font_console(), TEXT_SZ);
 
     // One box round both, so the field itself is drawn without one.
     const ImGuiStyle& style = ImGui::GetStyle();
@@ -615,6 +664,7 @@ bool draw_input(Screen& st, const char* prompt, const char* hint, bool enabled)
     const bool active = ImGui::IsItemActive();
     dl->AddRect(p0, p1, active ? prompt_col() : ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding,
                 0, active ? FRAME_BORDER_BOLD : FRAME_BORDER_NORMAL);
+    ImGui::PopFont();
     ImGui::EndDisabled();
     return entered;
 }
@@ -674,7 +724,7 @@ void draw_panel(MavlinkSender* sender, const VehicleState& vs,
 
         // Apart, or the field would carry its cursor and undo from one to the other.
         ImGui::PushID(px4 ? (int)vs.sysid : -1);
-        const float input_h = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y;
+        const float input_h = TEXT_SZ + ImGui::GetStyle().FramePadding.y * 2.0f + ImGui::GetStyle().ItemSpacing.y;
         const auto  term_h  = [&] { return std::max(40.0f, ImGui::GetContentRegionAvail().y - input_h); };
         if (px4) {
             ConsoleState& st   = *s_state;
@@ -750,7 +800,7 @@ void draw_console(Fleet& fleet, MavlinkSender* sender, const VehicleState& vs,
 {
     if (!s_gcs) {
         s_gcs = std::make_unique<Gcs>(fleet);
-        s_gcs->term.write("Swain Shell. Type help for its commands.\n");
+        s_gcs->term.write("SWAin SHell. Type help for its commands.\n");
     }
     // A question nobody can see is not left open.
     if (s_gcs->question && (!s_open || px4_shown(vs))) s_gcs->answer(false);

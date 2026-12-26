@@ -33,6 +33,7 @@ Settings contents:
 - **Active theme**: Selected color scheme
 - **Custom themes**: User-defined color palettes
 - **Look**: `rounded` and `glass`, both default on, with `corner_radius` (px, 2 to 12), `glass_blur` (0 to 1), `glass_transparency` (0 to 0.9) and `glass_refraction` (0 to 1). All set in **SETTINGS → APPEARANCE**
+- **Font**: `ui_font` (0 Geist Mono, 1 Roboto, 2 JetBrains Mono, the default) and `text_subpixel`, whether text is smoothed by subpixels. Set in **SETTINGS → FONT**
 - **Console**: `console_height`, the panel's share of the screen height, 0.12 to 0.8, default 0.25. Set by dragging its top edge
 - **Map source**: `tile_provider` (0 Esri, 1 OpenStreetMap, 2 Google, 3 Custom, 4 Sentinel-2, 5 NASA GIBS), `tile_kind` (0 satellite, 1 hybrid, 2 terrain), `tile_gibs_layer` and `tile_gibs_date`, `tile_key_esri`, `tile_key_google` and `tile_key_custom`, with `tile_url` and `tile_attribution` for the custom source. Keys are stored in plain text
 - **GCS system ID**: `gcs_sysid`, 0 to 255, default 255. Set in **SETTINGS → MAVLINK**. On ArduPilot, set `MAV_GCS_SYSID` (`SYSID_MYGCS` on older firmware) to match, because joystick, RC override and GCS failsafe only answer to that ID

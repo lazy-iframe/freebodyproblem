@@ -330,11 +330,9 @@ struct GcsShell::Impl {
             const std::string& name = std::get<std::string>(s->name.value);
             if (!find_mode(vs, name, m)) return "it has no mode \"" + name + "\"." + modes(vs);
         }
-        if (const auto* w = std::get_if<swash::Wait>(&action);
-            w && w->until && w->until->what == swash::Condition::What::Mode) {
-            const std::string& name = std::get<std::string>(w->until->value.value);
-            if (!find_mode(vs, name, m)) return "it has no mode \"" + name + "\"." + modes(vs);
-        }
+        if (const auto* w = std::get_if<swash::Wait>(&action); w && w->until)
+            for (const std::string& name : swash::modes_named(*w->until))
+                if (!find_mode(vs, name, m)) return "it has no mode \"" + name + "\"." + modes(vs);
         if (const auto* a = std::get_if<swash::Mission>(&action))
             if (!(a->start ? find_mission_mode(vs, m) : find_pause_mode(vs, m)))
                 return std::string(a->start ? "it has no mission mode." : "it has no mode to pause in.") + modes(vs);

@@ -4,9 +4,9 @@ description: Every vehicle at once, and commands to several of them.
 ---
 
 **SWARM**, at the right end of the centre view's mode buttons, gives the whole
-window below the topbar to the fleet. It is the one place a command goes to
-several vehicles at once. Press it again — it reads **EXIT SWARM** — to go back
-to the view you came from.
+window below the topbar to the fleet, and sends commands to several vehicles at
+once. Press it again — it reads **EXIT SWARM** — to go back to the view you came
+from. To type such commands instead, use the [console](../console/).
 
 There is no cap on how many vehicles the fleet holds. The ceiling is MAVLink's
 254 system IDs per link and, in practice, the machine's CPU: fifty SITL copters
