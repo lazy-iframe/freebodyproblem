@@ -117,6 +117,7 @@ void MavlinkParser::on_mission_ack(const mavlink_message_t& msg)
     mavlink_msg_mission_ack_decode(&msg, &ma);
     if (ma.mission_type == MAV_MISSION_TYPE_FENCE) {
         state_.fence_upload_ack_result = ma.type;
+        ++state_.fence_upload_ack_count;
         state_.fence_upload_status = (ma.type == MAV_MISSION_ACCEPTED)
                                    ? VehicleState::UploadStatus::Accepted
                                    : VehicleState::UploadStatus::Failed;
@@ -124,6 +125,7 @@ void MavlinkParser::on_mission_ack(const mavlink_message_t& msg)
     }
     if (ma.mission_type != MAV_MISSION_TYPE_MISSION) return;
     state_.upload_ack_result = ma.type;
+    ++state_.upload_ack_count;
     state_.upload_status = (ma.type == MAV_MISSION_ACCEPTED)
                          ? VehicleState::UploadStatus::Accepted
                          : VehicleState::UploadStatus::Failed;

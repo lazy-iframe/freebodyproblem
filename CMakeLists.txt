@@ -749,6 +749,8 @@ foreach(_test_source ${GCS_TESTS})
     add_test(NAME ${_test} COMMAND ${_test})
 endforeach()
 
+target_sources(mission_watch_test PRIVATE backend/mission/watch.cpp)
+
 # ── Install ───────────────────────────────────────────────────────────────────
 #
 # Layout is prefix-relative and matches what find_asset() in frontend/main.cpp

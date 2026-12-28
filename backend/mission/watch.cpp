@@ -44,8 +44,10 @@ MissionWatch::Actions MissionWatch::tick(const Progress& p, Clock::time_point no
         }
     }
 
-    if (p.upload != last_upload_) {
-        last_upload_ = p.upload;
+    // On the ACK itself, not on a change of status: a second rejection in a row
+    // leaves the status at Failed, and would otherwise never be seen.
+    if (p.upload_acks != seen_upload_acks_) {
+        seen_upload_acks_ = p.upload_acks;
         if (p.upload == VehicleState::UploadStatus::Accepted)
             a.upload = Actions::Upload::Accepted;
         else if (p.upload == VehicleState::UploadStatus::Failed)
