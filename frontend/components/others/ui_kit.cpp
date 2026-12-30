@@ -21,6 +21,7 @@
 #include "frontend/components/others/glass.hpp"
 #include "backend/vehicle/vehicle.hpp"
 #include <algorithm>
+#include <string>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -224,6 +225,21 @@ void ui_readout(ImDrawList* dl, ImVec2 p0, ImVec2 p1,
         while (size > 10.0f &&
                fv->CalcTextSizeA(size, FLT_MAX, 0.0f, value).x > max_w)
             size -= 1.0f;
+
+        // What is too long even then loses its end, a whole UTF-8 character at a time, and
+        // with the rest gone need not be so small.
+        std::string cut;
+        if (fv->CalcTextSizeA(size, FLT_MAX, 0.0f, value).x > max_w) {
+            size = std::min(value_size, 15.0f);
+            cut  = value;
+            do {
+                while (!cut.empty() && ((unsigned char)cut.back() & 0xC0) == 0x80) cut.pop_back();
+                if (!cut.empty()) cut.pop_back();
+            } while (!cut.empty() &&
+                     fv->CalcTextSizeA(size, FLT_MAX, 0.0f, (cut + "...").c_str()).x > max_w);
+            cut += "...";
+            value = cut.c_str();
+        }
 
         const float vy = p1.y - size - 7.0f;
         dl->AddText(fv, size, { p0.x + UI_CELL_PAD, vy }, value_col, value);

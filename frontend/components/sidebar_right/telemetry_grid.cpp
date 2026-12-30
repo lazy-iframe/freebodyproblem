@@ -106,10 +106,37 @@ static char     s_picker_sel_label[48]   = {};
 
 // ── Picker helpers ────────────────────────────────────────────────────────────
 
+struct PickerField { std::string name, label; };
+
+// Fields for a given msg_id, optionally filtered by label. Of a NAMED_VALUE_* message they are
+// the names heard from this vehicle: its one value goes by a different name in each.
+static std::vector<PickerField> picker_fields_for_msg(uint32_t msg_id, const char* filter,
+                                                      const VehicleState* vs)
+{
+    std::vector<PickerField> result;
+    if (is_named_value(msg_id)) {
+        if (vs)
+            for (const auto& [key, v] : vs->named_values.all())
+                if (key.first == msg_id && (!filter[0] || text_icontains(key.second.c_str(), filter)))
+                    result.push_back({ key.second, key.second });
+        return result;
+    }
+    for (size_t i = 0; i < kMavlinkFieldCatalogCount; ++i) {
+        const MavlinkFieldDesc& fd = kMavlinkFieldCatalog[i];
+        if (fd.msg_id != msg_id) continue;
+        if (filter[0]) {
+            if (!text_icontains(fd.field_name, filter) && !text_icontains(fd.label, filter))
+                continue;
+        }
+        result.push_back({ fd.field_name, fd.label });
+    }
+    return result;
+}
+
 // Returns unique message IDs whose fields match the filter.
 // When filter is empty, returns all messages.
 // When filter is set, searches field labels (not message names).
-static std::vector<uint32_t> picker_unique_msgs(const char* filter)
+static std::vector<uint32_t> picker_unique_msgs(const char* filter, const VehicleState* vs)
 {
 
     std::vector<uint32_t> result;
@@ -128,6 +155,8 @@ static std::vector<uint32_t> picker_unique_msgs(const char* filter)
         bool match;
         if (!filter[0]) {
             match = true;
+        } else if (is_named_value(fd.msg_id)) {
+            match = !picker_fields_for_msg(fd.msg_id, filter, vs).empty();
         } else {
             // Scan all fields of this message for a label match
             match = false;
@@ -145,24 +174,6 @@ static std::vector<uint32_t> picker_unique_msgs(const char* filter)
             result.push_back(fd.msg_id);
             prev_id = fd.msg_id;
         }
-    }
-    return result;
-}
-
-// Fields for a given msg_id, optionally filtered by label.
-static std::vector<const MavlinkFieldDesc*> picker_fields_for_msg(uint32_t msg_id,
-                                                                    const char* filter)
-{
-
-    std::vector<const MavlinkFieldDesc*> result;
-    for (size_t i = 0; i < kMavlinkFieldCatalogCount; ++i) {
-        const MavlinkFieldDesc& fd = kMavlinkFieldCatalog[i];
-        if (fd.msg_id != msg_id) continue;
-        if (filter[0]) {
-            if (!text_icontains(fd.field_name, filter) && !text_icontains(fd.label, filter))
-                continue;
-        }
-        result.push_back(&fd);
     }
     return result;
 }
@@ -203,7 +214,7 @@ static void draw_picker_popup(const VehicleState* vs, MavlinkSender* sender,
     // If the filter changed and the currently selected message no longer has
     // matching fields, clear the message selection so the user sees a fresh list.
     if (filter_changed && s_picker_sel_msg != UINT32_MAX) {
-        const auto fields = picker_fields_for_msg(s_picker_sel_msg, s_picker_filter);
+        const auto fields = picker_fields_for_msg(s_picker_sel_msg, s_picker_filter, vs);
         if (fields.empty()) {
             s_picker_sel_msg      = UINT32_MAX;
             s_picker_sel_field[0] = '\0';
@@ -215,7 +226,7 @@ static void draw_picker_popup(const VehicleState* vs, MavlinkSender* sender,
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ui_popup_bg(bg_child_darker()));
     ImGui::BeginChild("##msg_list", { left_w, panel_h }, true);
 
-    const std::vector<uint32_t> msg_ids = picker_unique_msgs(s_picker_filter);
+    const std::vector<uint32_t> msg_ids = picker_unique_msgs(s_picker_filter, vs);
 
     for (uint32_t mid : msg_ids) {
         const char* msg_name = nullptr;
@@ -252,7 +263,9 @@ static void draw_picker_popup(const VehicleState* vs, MavlinkSender* sender,
             ImGui::PopStyleColor();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
                 ImGui::BeginTooltip();
-                ImGui::TextDisabled("Not receiving — will be requested on OK");
+                ImGui::TextDisabled(is_named_value(mid)
+                    ? "Not receiving. Its names are listed once a script sends one"
+                    : "Not receiving — will be requested on OK");
                 ImGui::EndTooltip();
             }
         }
@@ -270,12 +283,13 @@ static void draw_picker_popup(const VehicleState* vs, MavlinkSender* sender,
     if (s_picker_sel_msg == UINT32_MAX) {
         ImGui::TextDisabled("Select a message.");
     } else {
-        const auto fields = picker_fields_for_msg(s_picker_sel_msg, s_picker_filter);
+        const auto fields = picker_fields_for_msg(s_picker_sel_msg, s_picker_filter, vs);
         if (fields.empty()) {
-            ImGui::TextDisabled("No matches.");
+            ImGui::TextDisabled(is_named_value(s_picker_sel_msg) && !s_picker_filter[0]
+                ? "No names received yet." : "No matches.");
         } else {
-            for (const MavlinkFieldDesc* fd : fields) {
-                const bool selected = (strcmp(fd->field_name, s_picker_sel_field) == 0);
+            for (const PickerField& fd : fields) {
+                const bool selected = (fd.name == s_picker_sel_field);
 
                 // Scroll to the pre-selected field only once.
                 if (selected && s_picker_scroll_flds) {
@@ -283,11 +297,11 @@ static void draw_picker_popup(const VehicleState* vs, MavlinkSender* sender,
                     s_picker_scroll_flds = false;
                 }
 
-                if (ImGui::Selectable(fd->label, selected)) {
-                    strncpy(s_picker_sel_field, fd->field_name,
+                if (ImGui::Selectable(fd.label.c_str(), selected)) {
+                    strncpy(s_picker_sel_field, fd.name.c_str(),
                             sizeof(s_picker_sel_field) - 1);
                     s_picker_sel_field[sizeof(s_picker_sel_field) - 1] = '\0';
-                    strncpy(s_picker_sel_label, fd->field_name,
+                    strncpy(s_picker_sel_label, fd.name.c_str(),
                             sizeof(s_picker_sel_label) - 1);
                     s_picker_sel_label[sizeof(s_picker_sel_label) - 1] = '\0';
                 }
@@ -325,8 +339,9 @@ static void draw_picker_popup(const VehicleState* vs, MavlinkSender* sender,
         strncpy(cell.title, s_picker_sel_label, sizeof(cell.title) - 1);
         cell.title[sizeof(cell.title) - 1] = '\0';
 
-        // Request the message from the FC if it's not already streaming.
-        if (vs && vs->last_messages.count(s_picker_sel_msg) == 0 &&
+        // Request the message from the FC if it's not already streaming. A named value is
+        // sent when a script sends it, and cannot be asked for.
+        if (vs && !is_named_value(s_picker_sel_msg) && vs->last_messages.count(s_picker_sel_msg) == 0 &&
             sender && vs->has_heartbeat &&
             requested_msgs().find(s_picker_sel_msg) == requested_msgs().end())
         {
@@ -411,7 +426,14 @@ void draw_data_grid(const VehicleState* vs, MavlinkSender* sender,
             // Read current value
             double  value    = std::numeric_limits<double>::quiet_NaN();
             bool    has_data = false;
-            if (vs) {
+            std::string named;
+            const bool  is_named = is_named_value(cell.msg_id);
+            if (vs && is_named) {
+                if (const NamedValue* v = vs->named_values.find(cell.msg_id, cell.field_name)) {
+                    has_data = true;
+                    named    = v->text();
+                }
+            } else if (vs) {
                 auto it = vs->last_messages.find(cell.msg_id);
                 if (it != vs->last_messages.end())
                     has_data = mavlink_field_read(cell.msg_id, cell.field_name,
@@ -429,14 +451,17 @@ void draw_data_grid(const VehicleState* vs, MavlinkSender* sender,
             // tile matches the rest of the chrome.
             const std::string lbl = text_upper(cell.title);
 
-            ui_readout_tile(dl, p0, p1, lbl.c_str(), val_buf,
+            ui_readout_tile(dl, p0, p1, lbl.c_str(), has_data && is_named ? named.c_str() : val_buf,
                             has_data ? col_val : col_no_data, hovered);
+            // Text may be more than the tile has room for.
+            if (hovered && has_data && cell.msg_id == MAVLINK_MSG_ID_NAMED_VALUE_STRING && !named.empty())
+                ImGui::SetTooltip("%s", named.c_str());
 
             // If this message is configured but not yet received, request it
             // once — at 5 Hz unless something already asked for it faster: the
             // connect burst's requests go out in the same moment the tiles
             // first see no data, and a flat 5 Hz here would overwrite them.
-            if (!has_data && sender && vs && vs->has_heartbeat &&
+            if (!has_data && !is_named && sender && vs && vs->has_heartbeat &&
                 requested_msgs().find(cell.msg_id) == requested_msgs().end())
             {
                 sender->request_message_interval_at_least(vs->sysid, vs->compid,

@@ -14,8 +14,6 @@
  * limitations under the License.
  **************************************************************************/
 
-#include "backend/swash/gcs_shell.hpp"
-
 #pragma once
 #include <string>
 

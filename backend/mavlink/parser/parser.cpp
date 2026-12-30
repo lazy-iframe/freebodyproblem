@@ -57,6 +57,7 @@ void MavlinkParser::handle(const mavlink_message_t& msg)
     // Per-message-ID stats: the count, and the rate over a window (see
     // MessageStats::record).
     msg_stats_[msg.msgid].record(std::chrono::steady_clock::now());
+    state_.named_values.on_message(msg, std::chrono::steady_clock::now());
 
     // Within the right system, most of what follows describes the vehicle's own
     // flight state and is only meaningful from the autopilot. A gimbal, camera

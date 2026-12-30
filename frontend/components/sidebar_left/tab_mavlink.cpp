@@ -51,6 +51,41 @@ static uint64_t total_count(const std::unordered_map<uint32_t, MessageStats>* st
 }
 static VehicleUiState<MavlinkTabState> s_state;
 
+// Every name heard in one of the NAMED_VALUE_* messages, where the last message alone would
+// show whichever name happened to come last.
+static void draw_named_values(uint32_t msgid, const NamedValues& values)
+{
+    if (!ImGui::BeginTable("##named", 3, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_RowBg)) return;
+    ImGui::TableSetupColumn("Name",  ImGuiTableColumnFlags_WidthFixed, 96.0f);
+    ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn("Hz",    ImGuiTableColumnFlags_WidthFixed, 40.0f);
+    ImGui::TableHeadersRow();
+    for (const auto& [key, v] : values.all()) {
+        if (key.first != msgid) continue;
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(0);
+        ImGui::PushStyleColor(ImGuiCol_Text, accent_col());
+        ImGui::TextUnformatted(key.second.c_str());
+        ImGui::PopStyleColor();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("count %llu   sent %.1f s after boot",
+                              (unsigned long long)v.stats.count, v.time_boot_ms / 1000.0);
+
+        ImGui::TableSetColumnIndex(1);
+        ImGui::PushStyleColor(ImGuiCol_Text, col_data());
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(v.text().c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+
+        ImGui::TableSetColumnIndex(2);
+        const double hz = v.stats.effective_rate_hz();
+        if (hz >= 0.05) ImGui::TextColored(col_data(), "%.1f", hz);
+        else            ImGui::TextDisabled("--");
+    }
+    ImGui::EndTable();
+}
+
 static int      s_req_msg_id   = 0;
 static float    s_req_hz       = 4.0f;
 
@@ -239,7 +274,10 @@ void draw_tab_mavlink(MavlinkSender* sender,
                         ImGui::TextDisabled("last sent as %u/%u  seq %u",
                             it->second.sysid, it->second.compid, it->second.seq);
                     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { 4.0f, 2.0f });
-                    mavlink_display_draw(selected_id, it->second);
+                    if (!tx && is_named_value(selected_id))
+                        draw_named_values(selected_id, vs->named_values);
+                    else
+                        mavlink_display_draw(selected_id, it->second);
                     ImGui::PopStyleVar();
                 } else {
                     ImGui::TextDisabled(tx ? "Nothing sent yet." : "No data received yet.");
