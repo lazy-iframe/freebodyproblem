@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "backend/mavlink/sender/sender.hpp"   // gcs_sysid
 #include "backend/mavlink/signing.hpp"
 #include "frontend/source/app_log.hpp"   // gcs_log — thread-safe, see the header
 
@@ -115,6 +116,12 @@ void MavlinkParser::on_mission_ack(const mavlink_message_t& msg)
     // FC acknowledges completed upload
     mavlink_mission_ack_t ma;
     mavlink_msg_mission_ack_decode(&msg, &ma);
+
+    // The answer to another ground station's upload, on a link both can hear.
+    // Taking it for ours would drop the items of an upload still under way.
+    // Zero is a broadcast.
+    if (ma.target_system != 0 && ma.target_system != MavlinkSender::gcs_sysid()) return;
+
     if (ma.mission_type == MAV_MISSION_TYPE_FENCE) {
         state_.fence_upload_ack_result = ma.type;
         ++state_.fence_upload_ack_count;
