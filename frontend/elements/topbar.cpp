@@ -712,8 +712,8 @@ void draw_topbar(const VehicleState& vs,
                     if (arm_hovered) { red.x = std::min(1.0f, red.x * 1.12f); }
                     ui_status_block(dl, a0, a1, "ARMED", red, false);
                 } else {
-                    ImVec4 amber = g_theme.accent;
-                    ui_status_block(dl, a0, a1, "DISARMED", amber, !arm_hovered);
+                    ui_status_block(dl, a0, a1, "DISARMED", g_theme.col_disarmed,
+                                    !arm_hovered);
                 }
             }
             if (arm_clicked) {

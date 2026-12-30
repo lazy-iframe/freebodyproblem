@@ -64,7 +64,7 @@ How to use each part of the app is covered in the **[documentation](https://lazy
 - **AI agents (MCP)**: a built-in, token-protected MCP server for reading the fleet and, with your approval, commanding it
 - **Audio cues**: synthesised tones for ACKs, link changes, the armed heartbeat and progress
 - **Screen sizes**: layouts from portrait to 32:9 and 4K
-- **Themes**: Tactical, Retro Amber, Matrix or your own colours, with rounded or square panels and glass or solid dialogs
+- **Themes**: Tactical, Blood, Retro Amber or your own colours, with rounded or square panels and glass or solid dialogs
 
 ## Install
 

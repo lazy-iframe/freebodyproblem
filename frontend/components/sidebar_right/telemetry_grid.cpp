@@ -237,7 +237,7 @@ static void draw_picker_popup(const VehicleState* vs, MavlinkSender* sender,
         }
 
         if (!has_data)
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.33f, 0.0f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Text, col_no_link());
 
         if (ImGui::Selectable(msg_name, selected)) {
             if (s_picker_sel_msg != mid) {

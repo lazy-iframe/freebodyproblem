@@ -54,8 +54,8 @@ struct ThemeVars {
     // same brown it always was, now a color a theme can set.
     ImVec4 highlight          = { 0.389f, 0.182f, 0.128f, 1.0f }; // brown #632E21
     // The CRT scanlines (crt_overlay), when they are switched on: the lines
-    // are drawn in it, the rolling band in a brightened copy. Amber and Matrix
-    // take col_data at 0.26 — a phosphor in the theme's own data color. Here
+    // are drawn in it, the rolling band in a brightened copy. Amber
+    // takes col_data at 0.26 — a phosphor in the theme's own data color. Here
     // that comes out grey, col_data being so pale, so Tactical names its green.
     ImVec4 col_ok             = { 0.710f, 1.000f, 0.644f, 1.0f }; // pale green — nominal state
     ImVec4 col_warning        = { 1.000f, 0.683f, 0.272f, 1.0f }; // amber-orange #FFAE45
@@ -120,9 +120,9 @@ struct ThemeVars {
     // elsewhere: seams, captions and the title strip, nothing more. That marks
     // the column as user code without carving a light hole out of the display.
     //
-    // Amber and Matrix keep the rail blue too, whatever the rest of the UI
-    // wears — a deeper one, see dark_theme_shared(). An engaged button is not themed here either: it borrows col_armed,
-    // the same red as the ARMED annunciator, so red means one thing throughout.
+    // Amber keeps the rail blue too, a deeper one; Blood makes it silver. An
+    // engaged button is not themed here either: it borrows col_armed, the same
+    // red as the ARMED annunciator, so red means one thing throughout.
     ImVec4 plugin_accent        = { 0.737f, 0.930f, 1.000f, 1.0f }; // #BCEDFF light blue
     // The rail's equivalent of col_log. About 8.6:1, and still well under
     // plugin_accent, so an idle caption does not read as an engaged one.
@@ -232,9 +232,23 @@ inline ImVec4 col_battery(float frac)
     return g_theme.col_error;
 }
 
+// A red accent, as Blood's: it cannot also be what trouble is drawn in.
+inline bool theme_accent_is_red()
+{
+    return g_theme.accent.x > 0.7f && g_theme.accent.y < 0.3f;
+}
+
 inline ImVec4 col_status_severity(int severity)
 {
     if (severity <= 2) return g_theme.col_error;
+    // The shades below come from the accent, which on a red one would dress a
+    // plain notice as an emergency.
+    if (theme_accent_is_red()) {
+        if (severity == 3) return g_theme.col_error;
+        if (severity == 4) return g_theme.col_warning;
+        if (severity == 5) return g_theme.col_data;
+        return g_theme.col_log;
+    }
     if (severity == 3) return { g_theme.col_warning.x, g_theme.col_warning.y * 0.82f, 0.0f, 1.0f };
     if (severity == 4) return { g_theme.accent.x, g_theme.accent.y * 1.09f, 0.0f, 1.0f };
     if (severity == 5) return g_theme.accent;
@@ -279,21 +293,15 @@ inline ImVec4 btn_plugin_engaged_hov()
 
 // ── Section 5: Built-in theme factories ──────────────────────────────────────
 
-// Body text and the plugin rail's blue, the same on Amber and Matrix: the
-// shades Tactical had before it was brightened for daylight. Those two sit on
-// near-black and did not need it.
-inline void dark_theme_shared(ThemeVars& t)
-{
-    t.col_text          = { 0.812f, 0.831f, 0.769f, 1.0f };
-    t.plugin_accent     = { 0.614f, 0.837f, 0.951f, 1.0f }; // #9DD5F3
-    t.plugin_accent_dim = { 0.494f, 0.690f, 0.800f, 1.0f }; // #7EB0CC
-}
-
 // Retro Amber — the original phosphor-terminal palette (amber on warm black).
 inline ThemeVars retro_amber_theme_vars()
 {
     ThemeVars t;
-    dark_theme_shared(t);
+    // Body text and the plugin rail's blue: the shades Tactical had before it was
+    // brightened for daylight. On near-black they did not need it.
+    t.col_text               = { 0.812f, 0.831f, 0.769f, 1.0f };
+    t.plugin_accent          = { 0.614f, 0.837f, 0.951f, 1.0f }; // #9DD5F3
+    t.plugin_accent_dim      = { 0.494f, 0.690f, 0.800f, 1.0f }; // #7EB0CC
 
     t.accent                 = { 1.0f,  0.69f, 0.0f,  1.0f }; // bright amber #FFB000
     t.col_data               = { 1.0f,  0.82f, 0.15f, 1.0f }; // gold — telemetry values
@@ -384,99 +392,107 @@ inline ThemeVars retro_amber_theme_vars()
     return t;
 }
 
-// Matrix — phosphor green on near-black; classic falling-code aesthetic with
-// old-Mac-terminal warmth.  Primary: #00FF41.  Background: deep green-black.
-inline ThemeVars matrix_theme_vars()
+// Blood: crimson stamped on near-black, after blood-lang.org. The surfaces are
+// all but neutral and the text is bone and grey; red is kept for the accent.
+//
+// The accent being red, red alone cannot mean trouble. So what is well is bone,
+// DISARMED included, warnings are gold and errors coral, and ARMED is the one
+// state that wears the red.
+inline ThemeVars blood_theme_vars()
 {
     ThemeVars t;
-    dark_theme_shared(t);
 
-    // ── Palette ───────────────────────────────────────────────────────────────
-    t.accent            = { 0.000f, 1.000f, 0.255f, 1.0f }; // phosphor green #00FF41
-    t.col_data          = { 0.000f, 0.800f, 0.200f, 1.0f }; // mid green      #00CC33
-    t.highlight         = { 0.000f, 0.210f, 0.089f, 1.0f }; // deep green — selection, scrollbars
-    t.col_ok            = { 0.000f, 1.000f, 0.000f, 1.0f }; // pure green     #00FF00
-    t.col_warning       = { 0.667f, 1.000f, 0.000f, 1.0f }; // yellow-green   #AAFF00
-    t.col_error         = { 1.000f, 0.133f, 0.200f, 1.0f }; // hot red        #FF2233
-    t.col_error_alt     = { 1.000f, 0.267f, 0.400f, 1.0f };
-    t.col_log           = { 0.000f, 0.400f, 0.067f, 1.0f }; // dim green      #006611
-    t.col_armed         = { 1.000f, 0.133f, 0.200f, 1.0f }; // hot red
-    t.col_disarmed      = { 0.000f, 1.000f, 0.255f, 1.0f }; // phosphor green
-    t.col_no_link       = { 0.000f, 0.533f, 0.133f, 1.0f }; // dim green      #008822
-    t.col_no_link_muted = { 0.000f, 0.267f, 0.067f, 1.0f }; // very dim green
-    t.col_reboot        = { 0.667f, 1.000f, 0.000f, 1.0f }; // yellow-green
-    t.col_active_text   = { 0.008f, 0.039f, 0.008f, 1.0f };
-    t.col_text_on_dark  = { 0.800f, 1.000f, 0.850f, 1.0f }; // near-black (text on bright bg)
+    // ── Palette ─────────────────────────────────────────────────────────────────
+    t.accent               = { 1.000f, 0.231f, 0.329f, 1.000f }; // #FF3B54 crimson, a step up from the plate's so it reads as text
+    t.col_data             = { 0.961f, 0.937f, 0.922f, 1.000f }; // #F5EFEB bone, live values
+    t.highlight            = { 0.290f, 0.059f, 0.106f, 1.000f }; // #4A0F1B oxblood, selection and scrollbars
+    t.col_ok               = { 0.937f, 0.894f, 0.867f, 1.000f }; // #EFE4DD bone too: what is well stays quiet
+    t.col_warning          = { 1.000f, 0.745f, 0.290f, 1.000f }; // #FFBE4A gold
+    t.col_error            = { 1.000f, 0.557f, 0.380f, 1.000f }; // #FF8E61 coral, well clear of the accent
+    t.col_error_alt        = { 1.000f, 0.655f, 0.518f, 1.000f }; // #FFA784
+    t.col_log              = { 0.722f, 0.690f, 0.675f, 1.000f }; // #B8B0AC warm grey, labels and log
+    t.col_armed            = { 1.000f, 0.165f, 0.278f, 1.000f }; // #FF2A47 the hottest red here
+    t.col_disarmed         = { 0.902f, 0.863f, 0.835f, 1.000f }; // #E6DCD5 bone, so that ARMED is a change of colour
+    t.col_no_link          = { 0.541f, 0.502f, 0.486f, 1.000f }; // #8A807C
+    t.col_no_link_muted    = { 0.627f, 0.592f, 0.576f, 1.000f }; // #A09793
+    t.col_reboot           = { 1.000f, 0.745f, 0.290f, 1.000f }; // #FFBE4A
+    t.col_active_text      = { 0.047f, 0.035f, 0.035f, 1.000f }; // #0C0909 near-black, text on crimson
+    t.col_text_on_dark     = { 1.000f, 1.000f, 1.000f, 1.000f }; // #FFFFFF
+    t.col_text             = { 0.929f, 0.910f, 0.894f, 1.000f }; // #EDE8E4
 
-    // ── Backgrounds ───────────────────────────────────────────────────────────
-    t.bg_panel          = { 0.012f, 0.047f, 0.012f, 1.0f }; // ~#030C03
-    t.bg_topbar         = { 0.008f, 0.031f, 0.008f, 1.0f }; // ~#020803
-    t.bg_sidebar_left   = { 0.016f, 0.055f, 0.016f, 1.0f }; // ~#040E04
-    t.bg_video          = { 0.004f, 0.020f, 0.004f, 1.0f };
-    t.bg_map            = { 0.008f, 0.031f, 0.008f, 1.0f };
-    t.bg_child_dark     = { 0.020f, 0.071f, 0.020f, 1.0f };
-    t.bg_child_darker   = { 0.016f, 0.055f, 0.016f, 1.0f };
-    t.bg_param_list     = { 0.012f, 0.047f, 0.012f, 1.0f };
+    // ── Backgrounds ─────────────────────────────────────────────────────────────
+    t.bg_panel             = { 0.078f, 0.071f, 0.071f, 1.000f }; // #141212
+    t.bg_topbar            = { 0.047f, 0.043f, 0.043f, 1.000f }; // #0C0B0B
+    t.bg_sidebar_left      = { 0.067f, 0.063f, 0.063f, 1.000f }; // #111010
+    t.bg_video             = { 0.031f, 0.027f, 0.027f, 1.000f }; // #080707
+    t.bg_map               = { 0.031f, 0.027f, 0.027f, 1.000f }; // #080707
+    t.bg_child_dark        = { 0.137f, 0.118f, 0.118f, 1.000f }; // #231E1E header strips
+    t.bg_child_darker      = { 0.098f, 0.086f, 0.086f, 1.000f }; // #191616 tiles and wells
+    t.bg_param_list        = { 0.059f, 0.051f, 0.051f, 1.000f }; // #0F0D0D
 
-    // ── Borders ───────────────────────────────────────────────────────────────
-    t.separator         = { 0.000f, 0.600f, 0.150f, 0.70f };
-    t.border_tab        = { 0.000f, 0.600f, 0.150f, 0.60f };
-    t.border_form       = { 0.000f, 0.600f, 0.150f, 0.45f };
-    t.panel_border      = { 0.000f, 0.600f, 0.150f, 0.55f };
+    // ── Borders ─────────────────────────────────────────────────────────────────
+    t.separator            = { 0.263f, 0.220f, 0.220f, 1.000f }; // #433838
+    t.border_tab           = { 0.263f, 0.220f, 0.220f, 0.900f }; // #433838
+    t.border_form          = { 0.263f, 0.220f, 0.220f, 0.700f }; // #433838
+    t.panel_border         = { 0.298f, 0.239f, 0.243f, 0.950f }; // #4C3D3E
 
-    // ── Named buttons ─────────────────────────────────────────────────────────
-    t.btn_arm_base         = { 0.55f,  0.04f,  0.10f,  1.0f }; // dark red
-    t.btn_disarm_base      = { 0.000f, 0.250f, 0.060f, 1.0f }; // dark green
-    t.btn_disconnect_base  = { 0.38f,  0.04f,  0.08f,  1.0f };
-    t.btn_disconnect_hov   = { 0.55f,  0.08f,  0.14f,  1.0f };
-    t.btn_stop_base        = { 0.50f,  0.04f,  0.08f,  0.85f };
-    t.btn_stop_hov         = { 0.72f,  0.08f,  0.14f,  1.00f };
-    t.btn_intlk_off_base   = { 0.016f, 0.055f, 0.016f, 1.0f };
-    t.btn_write_base       = { 0.000f, 0.250f, 0.060f, 1.0f };
-    t.btn_write_hov        = { 0.000f, 0.370f, 0.090f, 1.0f };
-    t.btn_tab_active_base  = { 0.000f, 1.000f, 0.255f, 0.65f }; // phosphor semi
-    t.btn_tab_active_hov   = { 0.000f, 1.000f, 0.255f, 0.80f };
+    // ── Named buttons ───────────────────────────────────────────────────────────
+    t.btn_arm_base         = { 0.431f, 0.059f, 0.125f, 1.000f }; // #6E0F20
+    t.btn_disarm_base      = { 0.227f, 0.200f, 0.196f, 1.000f }; // #3A3332
+    t.btn_disconnect_base  = { 0.306f, 0.051f, 0.098f, 1.000f }; // #4E0D19
+    t.btn_disconnect_hov   = { 0.478f, 0.078f, 0.157f, 1.000f }; // #7A1428
+    t.btn_stop_base        = { 0.361f, 0.059f, 0.118f, 0.900f }; // #5C0F1E
+    t.btn_stop_hov         = { 0.541f, 0.090f, 0.180f, 1.000f }; // #8A172E
+    t.btn_intlk_off_base   = { 0.118f, 0.102f, 0.102f, 1.000f }; // #1E1A1A the plain button plate
+    t.btn_write_base       = { 0.122f, 0.231f, 0.369f, 1.000f }; // #1F3B5E steel blue, red's opposite: sends a value
+    t.btn_write_hov        = { 0.176f, 0.333f, 0.529f, 1.000f }; // #2D5587
+    t.btn_tab_active_base  = { 0.941f, 0.169f, 0.294f, 1.000f }; // #F02B4B the stamp: bright enough for near-black lettering
+    t.btn_tab_active_hov   = { 1.000f, 0.290f, 0.384f, 1.000f }; // #FF4A62
 
-    // ── Command flash ─────────────────────────────────────────────────────────
-    t.flash_accepted_base  = { 0.000f, 0.420f, 0.100f, 0.72f }; // green semi
-    t.flash_accepted_hov   = { 0.000f, 0.560f, 0.140f, 0.80f };
-    t.flash_rejected_base  = { 0.65f,  0.06f,  0.12f,  1.0f  }; // red
-    t.flash_rejected_hov   = { 0.82f,  0.10f,  0.18f,  1.0f  };
-    t.flash_pending_base   = { 0.300f, 0.450f, 0.000f, 1.0f  }; // yellow-green
-    t.flash_pending_hov    = { 0.450f, 0.650f, 0.000f, 1.0f  };
-    t.flash_normal_hov     = { 0.000f, 1.000f, 0.255f, 0.14f }; // phosphor glow
-    t.flash_normal_press   = { 0.000f, 1.000f, 0.255f, 0.24f };
+    // ── Plugin rail: silver here, a blue being the one colour out of place ──────
+    t.plugin_accent        = { 0.827f, 0.855f, 0.878f, 1.000f }; // #D3DAE0
+    t.plugin_accent_dim    = { 0.639f, 0.675f, 0.706f, 1.000f }; // #A3ACB4
 
-    // ── Artificial horizon ────────────────────────────────────────────────────
-    t.ah_sky            = { 0.000f, 0.000f, 0.000f, 0.000f };    // transparent
-    t.ah_ground         = { 0.000f, 0.157f, 0.039f, 0.784f };    // dark green tint
-    t.ah_horizon_line   = { 0.000f, 1.000f, 0.255f, 0.902f };    // phosphor green
-    t.ah_pitch_ladder   = { 0.000f, 0.667f, 0.157f, 0.627f };    // dim green
-    t.ah_pitch_label_bg = { 0.008f, 0.047f, 0.012f, 0.431f };
-    t.ah_pitch_label    = { 0.000f, 0.800f, 0.200f, 0.784f };
-    t.ah_crosshair      = { 0.000f, 1.000f, 0.255f, 1.000f };    // phosphor green
-    t.ah_overlay_bg     = { 0.008f, 0.039f, 0.012f, 0.725f };
-    t.ah_airspeed_text  = { 0.000f, 1.000f, 0.255f, 1.000f };
-    t.ah_throttle_text  = { 0.000f, 0.800f, 0.200f, 1.000f };
-    t.ah_heading_text   = { 0.667f, 1.000f, 0.000f, 0.902f };    // yellow-green
-    t.ah_roll_arc       = { 0.000f, 0.667f, 0.180f, 0.700f };
-    t.ah_roll_tick      = { 0.145f, 0.902f, 0.290f, 0.950f };
-    t.ah_roll_label     = { 0.078f, 0.804f, 0.235f, 0.920f };
-    t.ah_roll_pointer   = { 0.667f, 1.000f, 0.000f, 0.902f };    // yellow-green
-    t.ah_border         = { 0.000f, 0.467f, 0.118f, 0.608f };
+    // ── Command flash ───────────────────────────────────────────────────────────
+    t.flash_accepted_base  = { 0.184f, 0.420f, 0.227f, 0.800f }; // #2F6B3A green, as on every theme
+    t.flash_accepted_hov   = { 0.243f, 0.541f, 0.298f, 0.880f }; // #3E8A4C
+    t.flash_rejected_base  = { 0.604f, 0.090f, 0.188f, 1.000f }; // #9A1730
+    t.flash_rejected_hov   = { 0.761f, 0.122f, 0.243f, 1.000f }; // #C21F3E
+    t.flash_pending_base   = { 0.165f, 0.314f, 0.502f, 1.000f }; // #2A5080 the same blue, lit: sent, not yet answered
+    t.flash_pending_hov    = { 0.216f, 0.416f, 0.651f, 1.000f }; // #376AA6
+    t.flash_normal_hov     = { 1.000f, 0.231f, 0.329f, 0.160f }; // #FF3B54
+    t.flash_normal_press   = { 1.000f, 0.231f, 0.329f, 0.300f }; // #FF3B54
 
-    // ── Map ───────────────────────────────────────────────────────────────────
-    t.map_tile_placeholder = { 0.008f, 0.039f, 0.012f, 1.000f };
-    t.map_vehicle_fill     = { 0.000f, 1.000f, 0.255f, 1.000f }; // phosphor green
-    t.map_vehicle_ring     = { 0.667f, 1.000f, 0.000f, 0.824f }; // yellow-green ring
-    t.map_track            = { 0.000f, 1.000f, 0.255f, 0.550f };
-    t.map_attr_bg          = { 0.008f, 0.039f, 0.012f, 0.784f };
-    t.map_attr_text        = { 0.000f, 0.533f, 0.133f, 0.784f };
+    // ── Artificial horizon: slate over oxblood, sand for the aircraft ───────────
+    t.ah_sky               = { 0.243f, 0.275f, 0.314f, 1.000f }; // #3E4650
+    t.ah_ground            = { 0.298f, 0.102f, 0.133f, 1.000f }; // #4C1A22
+    t.ah_horizon_line      = { 1.000f, 1.000f, 1.000f, 0.950f }; // #FFFFFF
+    t.ah_pitch_ladder      = { 0.902f, 0.863f, 0.847f, 0.800f }; // #E6DCD8
+    t.ah_pitch_label_bg    = { 0.031f, 0.027f, 0.027f, 0.000f }; // #080707
+    t.ah_pitch_label       = { 0.980f, 0.961f, 0.949f, 0.850f }; // #FAF5F2
+    t.ah_crosshair         = { 1.000f, 0.831f, 0.541f, 1.000f }; // #FFD48A
+    t.ah_overlay_bg        = { 0.031f, 0.027f, 0.027f, 0.700f }; // #080707
+    t.ah_airspeed_text     = { 0.961f, 0.937f, 0.922f, 1.000f }; // #F5EFEB
+    t.ah_throttle_text     = { 0.961f, 0.937f, 0.922f, 1.000f }; // #F5EFEB
+    t.ah_heading_text      = { 1.000f, 0.353f, 0.431f, 1.000f }; // #FF5A6E
+    t.ah_roll_arc          = { 0.812f, 0.769f, 0.749f, 0.650f }; // #CFC4BF
+    t.ah_roll_tick         = { 0.961f, 0.937f, 0.922f, 0.950f }; // #F5EFEB
+    t.ah_roll_label        = { 0.902f, 0.863f, 0.847f, 0.920f }; // #E6DCD8
+    t.ah_roll_pointer      = { 1.000f, 0.831f, 0.541f, 0.950f }; // #FFD48A
+    t.ah_border            = { 0.298f, 0.239f, 0.243f, 0.900f }; // #4C3D3E
 
-    // ── EKF ───────────────────────────────────────────────────────────────────
-    t.ekf_bg      = { 0.008f, 0.039f, 0.012f, 1.000f };
-    t.ekf_outline = { 0.000f, 0.467f, 0.118f, 0.706f };
-    t.ekf_label   = { 0.000f, 0.800f, 0.200f, 0.784f };
+    // ── Map ─────────────────────────────────────────────────────────────────────
+    t.map_tile_placeholder = { 0.031f, 0.027f, 0.027f, 1.000f }; // #080707
+    t.map_vehicle_fill     = { 0.961f, 0.937f, 0.922f, 1.000f }; // #F5EFEB
+    t.map_vehicle_ring     = { 0.929f, 0.137f, 0.267f, 0.900f }; // #ED2344
+    t.map_track            = { 1.000f, 0.231f, 0.329f, 0.850f }; // #FF3B54
+    t.map_attr_bg          = { 0.031f, 0.027f, 0.027f, 0.800f }; // #080707
+    t.map_attr_text        = { 0.722f, 0.690f, 0.675f, 0.850f }; // #B8B0AC
+
+    // ── EKF ─────────────────────────────────────────────────────────────────────
+    t.ekf_bg               = { 0.098f, 0.086f, 0.086f, 1.000f }; // #191616
+    t.ekf_outline          = { 0.263f, 0.220f, 0.220f, 0.900f }; // #433838
+    t.ekf_label            = { 0.722f, 0.690f, 0.675f, 0.900f }; // #B8B0AC
 
     return t;
 }

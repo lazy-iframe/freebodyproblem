@@ -221,12 +221,22 @@ void render_scene(const Frame& f, V3 eye, double range, int fb_w, int fb_h,
     gl3::Uniform1i(g.u_mesh, s_textures ? 0 : 1);
     {
         // The bare mesh in the theme's label colour: the grid in it, the
-        // surface a darker shade — olive on Tactical, amber on Retro Amber,
-        // green on Matrix. A light theme's labels are dark greys, made for a
+        // surface a darker shade — olive on Tactical, amber on Retro Amber.
+        // A light theme's labels are dark greys, made for a
         // pale panel; it takes an olive instead.
         const ImVec4 l = map_theme_is_light() ? ImVec4{ 0.706f, 0.776f, 0.561f, 1.0f } : g_theme.col_log;
-        gl3::Uniform3f(g.u_mesh_line, l.x, l.y, l.z);
-        gl3::Uniform3f(g.u_mesh_fill, l.x * 0.6f, l.y * 0.6f, l.z * 0.6f);
+        ImVec4 line = l;
+        float  line_k = 1.0f, fill_k = 0.6f;
+        if (theme_accent_is_red()) {
+            // Such a theme's labels are grey, so its ground is the accent, dulled
+            // and well darkened: the aircraft and its track are red too, and
+            // have to stand out on it.
+            line   = ui_mix(g_theme.accent, g_theme.col_log, 0.25f);
+            line_k = 0.68f;
+            fill_k = 0.36f;
+        }
+        gl3::Uniform3f(g.u_mesh_line, line.x * line_k, line.y * line_k, line.z * line_k);
+        gl3::Uniform3f(g.u_mesh_fill, line.x * fill_k, line.y * fill_k, line.z * fill_k);
     }
 
     Budget budget;

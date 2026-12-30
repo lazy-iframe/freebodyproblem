@@ -167,9 +167,9 @@ static ThemeVars theme_from_json(const json& j)
 
 const BuiltinTheme k_builtin_themes[] = {
     { THEME_BUILTIN_NAME,  []() { return ThemeVars{}; } },
+    { THEME_BLOOD_NAME,    blood_theme_vars            },
     { THEME_GRUVBOX_NAME,  gruvbox_light_theme_vars    },
     { THEME_AMBER_NAME,    retro_amber_theme_vars      },
-    { THEME_MATRIX_NAME,   matrix_theme_vars           },
 };
 const size_t k_builtin_theme_count = sizeof(k_builtin_themes) / sizeof(k_builtin_themes[0]);
 

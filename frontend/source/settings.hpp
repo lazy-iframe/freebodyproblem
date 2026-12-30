@@ -38,9 +38,9 @@
 
 // Names reserved for hard-coded built-in themes — never removed from the UI.
 static constexpr const char* THEME_BUILTIN_NAME  = "Tactical";
+static constexpr const char* THEME_BLOOD_NAME    = "Blood";
 static constexpr const char* THEME_GRUVBOX_NAME  = "Gruvbox Light";
 static constexpr const char* THEME_AMBER_NAME    = "Retro Amber";
-static constexpr const char* THEME_MATRIX_NAME   = "Matrix";
 
 // The built-in themes, in the order the picker shows them. This is the one
 // list: startup, the picker and REVERT all resolve a built-in through it.

@@ -21,6 +21,7 @@
 #include "frontend/components/others/glass.hpp"
 #include "backend/vehicle/vehicle.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -458,6 +459,27 @@ static ImU32 ui_plate_text_col(ImVec4 fill, float alpha)
                        : ui_col(ink, alpha);
 }
 
+// The same for an active button's plate, which is a theme's accent and may be a
+// red the estimate above is too dark for: whichever of the theme's two inks has
+// the higher WCAG contrast on it.
+static ImU32 ui_active_text_col(const ImVec4& fill, float alpha)
+{
+    const auto lum = [](const ImVec4& c) {
+        const auto lin = [](float v) {
+            return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+        };
+        return 0.2126f * lin(c.x) + 0.7152f * lin(c.y) + 0.0722f * lin(c.z);
+    };
+    const float plate = lum(ui_mix(g_theme.bg_panel, fill, fill.w));
+    const auto contrast = [&](const ImVec4& c) {
+        const float l = lum(c);
+        return (std::max(l, plate) + 0.05f) / (std::min(l, plate) + 0.05f);
+    };
+    const ImVec4& ink = theme_is_light() ? g_theme.col_text : g_theme.col_active_text;
+    return ui_col(contrast(ink) > contrast(g_theme.col_text_on_dark)
+                      ? ink : g_theme.col_text_on_dark, alpha);
+}
+
 // Core of the shared button chrome. `base`/`base_hov` are the idle fills; the
 // seam, caption, disabled fade and ACK flash are handled identically for every
 // caller, which is what makes these read as one control family.
@@ -552,7 +574,9 @@ static bool ui_plate_button(const char* label, ImVec2 size,
 
     // A plated fill carries the caption itself, so a tint would fight the
     // contrast pick — the ACK flashes and the engaged red land here too.
-    const ImU32 col = on_plate ? ui_plate_text_col(fill, a)
+    const bool  active = pinned && flash == CmdFlashState::Normal;
+    const ImU32 col = active   ? ui_active_text_col(fill, a)
+                    : on_plate ? ui_plate_text_col(fill, a)
                     : tint     ? ui_col(hovered ? tint->text_hot : tint->text_idle, a)
                     : hovered  ? ui_col(g_theme.accent, a)
                                : ui_col_text();
