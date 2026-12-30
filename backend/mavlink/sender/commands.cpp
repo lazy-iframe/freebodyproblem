@@ -399,12 +399,6 @@ void MavlinkSender::request_message_interval_at_least(uint8_t tsys, uint8_t tcom
     request_message_interval(tsys, tcomp, message_id, interval_us);
 }
 
-std::unordered_map<uint32_t, int32_t> MavlinkSender::requested_intervals() const
-{
-    std::lock_guard<std::mutex> lk(mtx_);
-    return intervals_;
-}
-
 void MavlinkSender::enqueue_shell(uint8_t tsys, uint8_t tcomp, uint8_t flags,
                                   std::string_view text)
 {

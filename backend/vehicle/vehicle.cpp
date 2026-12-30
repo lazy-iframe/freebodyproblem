@@ -23,7 +23,6 @@
 #include "backend/vehicle/identity.hpp"
 #include "backend/vehicle/param_fetch.hpp"
 #include "backend/vehicle/reports.hpp"
-#include "backend/vehicle/stream_rates.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -309,7 +308,6 @@ void Vehicle::loop()
     // and this loop sends it and logs it.
     ModeListWalk    modes      (Clock::now());   // the mode list, one index at a time
     VersionProbe    version    (Clock::now());   // AUTOPILOT_VERSION, until it arrives
-    StreamRateWatch rates      (Clock::now());   // the telemetry rates asked for, kept
     ParamFetch      params     (Clock::now());   // the bulk fetch, and when to publish
     MissionWatch    plan_watch (Clock::now());   // the plan's transfers
     MissionWatch    fence_watch(Clock::now());   // the fence's, on its own list
@@ -343,10 +341,7 @@ void Vehicle::loop()
         for (const auto& msg : batch) {
             parser_.handle(msg);
             if (msg.msgid == MAVLINK_MSG_ID_ATTITUDE) attitude_in = true;
-            if (msg.compid == autopilot_compid_) {
-                rates.on_message(msg.msgid);
-                shell_.on_message(msg);
-            }
+            if (msg.compid == autopilot_compid_) shell_.on_message(msg);
             if (msg.msgid == MAVLINK_MSG_ID_HEARTBEAT &&
                 msg.compid == autopilot_compid_)
                 last_heartbeat_ns_.store(now_ns(), std::memory_order_relaxed);
@@ -381,30 +376,6 @@ void Vehicle::loop()
             version.on_first_request(Clock::now());
             modes.on_probe_sent(Clock::now());
             gcs_log("[sys%u] telemetry rates configured (%s)", tsys, stack);
-
-            // The watchdog's first window starts with the burst, so the rates
-            // the vehicle ran at before it are not held against it.
-            rates.restart(Clock::now());
-        }
-
-        // ── Rate watchdog ─────────────────────────────────────────────────────
-        for (const StreamRateWatch::Event& e :
-             rates.tick(rates_requested, sender_.requested_intervals(), Clock::now())) {
-            char name[24];
-            stream_name(e.msgid, name);
-            if (e.kind == StreamRateWatch::Event::Kind::Back) {
-                gcs_log("[sys%u] %s back at %.1f Hz", tsys, name, e.got_hz);
-                continue;
-            }
-            sender_.request_message_interval(tsys, tcomp, e.msgid, e.interval);
-            if (e.note == StreamRateWatch::Event::Note::FirstMiss)
-                gcs_log("[sys%u] %s at %.1f Hz, asked for %.0f Hz \xe2\x80\x94 asking again",
-                        tsys, name, e.got_hz, e.want_hz);
-            else if (e.note == StreamRateWatch::Event::Note::GoingSlow)
-                gcs_log("[sys%u] %s still at %.1f Hz after %d requests \xe2\x80\x94 "
-                        "the vehicle or the link is holding it down; asking every %d s",
-                        tsys, name, e.got_hz, StreamRateWatch::FAST_TRIES,
-                        (int)StreamRateWatch::SLOW_RETRY.count());
         }
 
         // Firmware version, until it is in hand.
