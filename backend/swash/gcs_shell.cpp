@@ -30,8 +30,10 @@
 
 #include "backend/link/fleet.hpp"
 #include "backend/mavlink/param_encoding.hpp"
+#include "backend/swash/scripts.hpp"
 #include "backend/vehicle/actions.hpp"
 #include "backend/vehicle/firmware_profile.hpp"
+#include "backend/vehicle/kind.hpp"
 #include "frontend/source/app_log.hpp"
 #include "lib/mav_result.hpp"
 #include "lib/text.hpp"
@@ -330,9 +332,14 @@ struct GcsShell::Impl {
             const std::string& name = std::get<std::string>(s->name.value);
             if (!find_mode(vs, name, m)) return "it has no mode \"" + name + "\"." + modes(vs);
         }
-        if (const auto* w = std::get_if<swash::Wait>(&action); w && w->until)
+        if (const auto* w = std::get_if<swash::Wait>(&action); w && w->until) {
+            const auto* r = std::get_if<swash::Reading>(&w->until->value);
+            if (r && r->what == swash::Reading::What::Arrived &&
+                (vs.type == MAV_TYPE_FIXED_WING || vehicle_kind(vs) == VehicleKind::Plane))
+                return "a plane circles where it is sent and never stops there, so it cannot be said to have arrived";
             for (const std::string& name : swash::modes_named(*w->until))
                 if (!find_mode(vs, name, m)) return "it has no mode \"" + name + "\"." + modes(vs);
+        }
         if (const auto* a = std::get_if<swash::Mission>(&action))
             if (!(a->start ? find_mission_mode(vs, m) : find_pause_mode(vs, m)))
                 return std::string(a->start ? "it has no mission mode." : "it has no mode to pause in.") + modes(vs);
@@ -485,6 +492,7 @@ struct GcsShell::Impl {
             if (vs.has_vfr) {
                 r.heading_deg = vs.heading;
                 r.speed_mps   = vs.groundspeed;
+                r.climb_mps   = vs.climb;
             }
             if (vs.has_sys_status && vs.battery_remaining >= 0) r.battery_percent = vs.battery_remaining;
             if (vs.has_heartbeat) r.armed = vs.armed;
@@ -502,6 +510,10 @@ struct GcsShell::Impl {
         h.unsupported = [this](Number n, const swash::Action& a) { return unsupported(n, a); };
         h.print       = hooks.print;
         h.confirm     = hooks.confirm;
+        if (hooks.script_folder) {
+            h.scripts = [this] { return scripts_in(hooks.script_folder()); };
+            h.script  = [this](const std::string& name) { return script_read(hooks.script_folder(), name); };
+        }
 
         h.arm    = [this](Number n) { return set_armed(n, true); };
         h.disarm = [this](Number n) { return set_armed(n, false); };

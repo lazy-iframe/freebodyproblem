@@ -20,8 +20,8 @@ safe — tiles are refetched on demand.
 Each map source caches in its own folder there, except Google with an API key, whose tiles are
 not written to disk.
 
-Telemetry logs, video snapshots and offline maps go to the save folder, in `tlogs`, `snapshots`
-and `offline_maps`:
+Telemetry logs, video snapshots, offline maps and the console's scripts go in the save folder, in
+`tlogs`, `snapshots`, `offline_maps` and `scripts`:
 `$XDG_DATA_HOME`/`~/.local/share/freebodyproblem` on Linux, `~/Documents/freebodyproblem`
 on macOS and `Documents\freebodyproblem` on Windows, unless `save_dir` names another.
 Nothing clears that folder but you.

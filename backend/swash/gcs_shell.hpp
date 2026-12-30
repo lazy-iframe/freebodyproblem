@@ -41,6 +41,9 @@ public:
         // An interlock command has gone out. No vehicle reports its interlock, so
         // the topbar shows what was last sent.
         std::function<void(VehicleId, bool high)> interlock_sent;
+
+        // The folder that scripts are kept in, which the settings can change.
+        std::function<std::string()> script_folder;
     };
 
     GcsShell(Fleet& fleet, Hooks hooks);

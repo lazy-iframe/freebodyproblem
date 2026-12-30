@@ -502,6 +502,7 @@ add_executable(freebodyproblem MACOSX_BUNDLE
     backend/vehicle/firmware_profile.cpp
     backend/vehicle/actions.cpp
     backend/swash/gcs_shell.cpp
+    backend/swash/scripts.cpp
     backend/mission/geofence.cpp
     backend/mission/download.cpp
     backend/mission/watch.cpp
@@ -750,6 +751,8 @@ foreach(_test_source ${GCS_TESTS})
 endforeach()
 
 target_sources(mission_watch_test PRIVATE backend/mission/watch.cpp)
+target_sources(scripts_test PRIVATE backend/swash/scripts.cpp lib/text.cpp)
+target_link_libraries(scripts_test PRIVATE swash)
 
 # ── Install ───────────────────────────────────────────────────────────────────
 #

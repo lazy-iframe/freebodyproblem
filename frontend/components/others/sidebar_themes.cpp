@@ -461,8 +461,9 @@ void draw_themes_panel(AppSettings& settings, const std::vector<VehicleChip>& ve
         if (file_dialog_poll(DIR_DLG.key, chosen)) apply(chosen);
 
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextDisabled("Telemetry logs go in tlogs/, video snapshots in snapshots/ and "
-                            "areas saved for offline use in offline_maps/. "
+        ImGui::TextDisabled("Telemetry logs go in tlogs/, video snapshots in snapshots/, "
+                            "areas saved for offline use in offline_maps/ and the console's "
+                            "scripts in scripts/. "
                             "A log already being written stays where it is.");
         ImGui::PopTextWrapPos();
     }

@@ -45,6 +45,7 @@
 #include "frontend/components/others/ui_kit.hpp"
 #include "frontend/elements/center_view.hpp"
 #include "frontend/elements/topbar.hpp"
+#include "frontend/source/cache_dir.hpp"
 #include "frontend/source/settings.hpp"
 #include "frontend/source/terminal.hpp"
 #include "frontend/source/vehicle_ui_state.hpp"
@@ -446,6 +447,7 @@ GcsShell::Hooks Gcs::hooks()
         return *question;
     };
     h.interlock_sent = [](VehicleId id, bool high) { interlock_latch(id, high); };
+    h.script_folder  = [] { return save_dir("scripts"); };
     return h;
 }
 

@@ -48,6 +48,8 @@ the app shows, `(2)`, not MAVLink system IDs.
 | `param set NAME 5` | changes a parameter |
 | `report status` | asks how the vehicle is. Also `report alt`, `report battery`, `report param NAME` and others |
 | `report vehicles` | lists the connected vehicles |
+| `script list` `script run NAME` | lists the [scripts](#scripts), or runs one |
+| `script check NAME` `script show NAME` | looks for mistakes in one, or prints it |
 
 `;` separates commands. Each waits for the vehicle to accept the one before. Braces send several
 to the same vehicles:
@@ -71,9 +73,48 @@ is dropped.
 `arm`, `disarm` and `interlock` name the vehicles they will reach and wait: press Enter to
 confirm, or type `n`.
 
+### Scripts
+
+Lines to use again go in a file ending in `.swash`, in the `scripts` folder of the
+[save folder](../../reference/configuration/). `script list` shows where that is, and makes it if it
+is not there. `script run simple` then runs `simple.swash`:
+
+```
+# simple.swash
+mode guided;
+arm;
+if (alt < 0.1m) {takeoff 10;
+wait until alt == 10m;}
+goto north 40m west 20m;
+wait until arrived;
+report status
+```
+
+It takes off only if the vehicle is on the ground, and reports once the `goto` is done.
+
+Another, `survey.swash`, names its vehicle and takes its height from a variable:
+
+```
+# survey.swash
+@2 {
+    mode guided; arm; takeoff h; wait until alt > h - 1m
+    repeat 4 { goto north 20; wait until arrived }
+    rtl
+}
+```
+
+- The whole script is checked before anything is sent, and mistakes are shown with their line. `arm`,
+  `disarm` and `interlock` are confirmed once, at the start
+- It uses the console's variables, so `h = 20m` before `script run survey` sets its height
+- A refusal, no answer or a wait that runs out ends the script. So does CTRL-C
+- `script check survey` only looks for mistakes, and says `script ok` if there are none. It goes by the
+  variables and connected vehicles of that moment, so a script for `@2` needs vehicle 2 connected
+- `script show survey` prints it with line numbers
+- `script run`, `check` and `show` go on a line by themselves, and a script cannot run another
+
 ### Asking, waiting and deciding
 
-`alt`, `speed`, `battery`, `heading`, `armed` and `mode NAME` stand for what the vehicle reports.
+`alt`, `speed`, `battery`, `heading`, `armed`, `arrived` and `mode NAME` stand for what the vehicle reports.
 By themselves they show it, and they can be compared and combined with `and`, `or` and `not`:
 
 ```
@@ -85,8 +126,14 @@ wait until alt > 9m and speed < 1m/s for 30s
 
 - `wait until` holds up the line until it is so for every vehicle, for 60 seconds at most unless
   `for` gives another limit. **CTRL-C** ends a wait
+- `wait until arrived` waits for the end of the last `goto` on the line: within 2 m of the place, within 1 m
+  of the height if one was given, and all but still. A long way needs a longer limit:
+  `goto north 500; wait until arrived for 3min`. Not for planes, which circle and never stop
 - `if` is decided for each vehicle by itself. If a vehicle has not reported what is asked, nothing
   in the `if` is sent
+- `repeat 4 { goto north 20; wait until arrived }` does it four times. `repeat 10 while battery > 30% { ... }`
+  looks before each pass and stops when it is false, for each vehicle by itself. 100 times is the most, and
+  `arm`, `disarm` and `interlock` cannot be inside
 - `h = 10m` sets a variable, used as `takeoff h` or `takeoff (h + 5m)`
 
 The [Swash README](https://github.com/lazy-iframe/swash#readme) covers the whole language: units, frames,
