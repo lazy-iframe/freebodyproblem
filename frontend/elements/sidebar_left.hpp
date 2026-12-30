@@ -122,4 +122,5 @@ float flight_section_height(const std::vector<FlightTarget>& targets, float spac
 // The six estimator bars. `bar_h` is the bar's height without its label;
 // `small_labels` draws the labels in the micro face for a narrow row.
 void draw_ekf_bars(const VehicleState& vs, float bar_h = 56.0f,
-                   bool small_labels = false);
+                   bool small_labels = false,
+                   float width = 0.0f);   // 0: all the width there is

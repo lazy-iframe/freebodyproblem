@@ -353,7 +353,7 @@ static CardInput draw_card(const SwarmVehicle& v, ImVec2 p0, ImVec2 size,
 
     // Estimator bars along the bottom edge.
     ImGui::SetCursorScreenPos({ wp.x + CARD_PAD, wp.y + size.y - CARD_PAD - ekf_h });
-    draw_ekf_bars(vs, ekf_bar, !expanded);
+    draw_ekf_bars(vs, ekf_bar, !expanded, inner_w);
 
     // ── Frame ─────────────────────────────────────────────────────────────────
     // A command the vehicle just answered, then which vehicle is selected —

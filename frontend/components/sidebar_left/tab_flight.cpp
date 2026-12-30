@@ -35,7 +35,7 @@
 
 // ── EKF variance bars ─────────────────────────────────────────────────────────
 
-void draw_ekf_bars(const VehicleState& vs, float bar_h, bool small_labels)
+void draw_ekf_bars(const VehicleState& vs, float bar_h, bool small_labels, float width)
 {
     if (!vs.has_ekf_status) {
         ImGui::TextDisabled("No data");
@@ -54,7 +54,7 @@ void draw_ekf_bars(const VehicleState& vs, float bar_h, bool small_labels)
     constexpr int N = 6;
 
     ImDrawList*  dl      = ImGui::GetWindowDrawList();
-    const float  avail_w = ImGui::GetContentRegionAvail().x;
+    const float  avail_w = width > 0.0f ? width : ImGui::GetContentRegionAvail().x;
     const ImVec2 p0      = ImGui::GetCursorScreenPos();
 
     // The swarm cards draw a row of these a fraction of the sidebar's width,
@@ -107,12 +107,16 @@ void draw_ekf_bars(const VehicleState& vs, float bar_h, bool small_labels)
             fill_col = IM_COL32(220, g, 40, 255);
         }
 
-        // Filled portion grows from the bottom
+        // Filled portion grows from the bottom. It is the whole bar's shape cut
+        // off at the level: ImGui limits rounding to half a rectangle's height,
+        // so a low fill drawn at its own size has square corners that stick out
+        // of the bar's. The cut is on whole pixels, outwards, because the
+        // renderer truncates it and would lose a fill a pixel or two high.
         const float fill_h = BAR_H * val;
-        dl->AddRectFilled(
-            {x,         p0.y + BAR_H - fill_h},
-            {x + bar_w, p0.y + BAR_H},
-            fill_col, bar_rnd);
+        dl->PushClipRect({std::floor(x),        std::floor(p0.y + BAR_H - fill_h)},
+                         {std::ceil(x + bar_w), std::ceil(p0.y + BAR_H)}, true);
+        dl->AddRectFilled({x, p0.y}, {x + bar_w, p0.y + BAR_H}, fill_col, bar_rnd);
+        dl->PopClipRect();
 
         dl->AddRect({x, p0.y}, {x + bar_w, p0.y + BAR_H}, ekf_outline(), bar_rnd);
 
